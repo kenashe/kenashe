@@ -116,9 +116,9 @@ Automated, on the build of this branch:
 - Video player in both browsers with a stand-in for YouTube: nothing is requested before play; a
   large picture plays in place, a small one opens a viewer; a Short opens a portrait viewer; Escape
   and Close work; focus returns; the YouTube link is always there.
-- Journeys with Back in Chromium (desktop and phone size): all 18 navigations arrive. They ran as a
-  transition carrying only the picture or mint mark that was pressed on 18 of 18 at each size, and
-  on 17 of 18 while the screen was being recorded (one loaded plainly). Firefox: plain page loads.
+- Journeys with Back in Chromium (desktop and phone size): all 18 navigations arrive, and in the
+  final run all 18 ran as a transition carrying only the picture or mint mark that was pressed. (In
+  one earlier recorded run, one of the 18 loaded plainly instead.) Firefox: plain page loads.
 - The sync script against real YouTube, locally and in GitHub Actions on the pull request. Also, in
   a scratch copy against real YouTube: two real videos put on the exclusion list were taken off,
   stayed off across runs and returned when the list was emptied; an id that does not exist was
