@@ -6,10 +6,23 @@ import BaseLayout from './BaseLayout.astro';
 import JsonLd from '../components/JsonLd.astro';
 import { personKenAshe, websiteKenAshe } from '../data/schema';
 import { SITE_URL } from '../consts';
+import { site, vtName } from '../lib/site';
+import Pic from '../components/site/Pic.astro';
+import { pictureOf } from '../lib/images';
 
 type Props = ComponentProps<typeof BaseLayout> & { title: string; description: string };
 const { title, description, image } = Astro.props;
 const url = new URL(Astro.url.pathname, SITE_URL).toString();
+
+// The project's own record, found by this page's address. It names the picture that travels in
+// from the project's card (pages mark that element with `data-hero`), and decides the "next
+// project" link, which follows the order of the Projects page and wraps around at the end.
+const path = Astro.url.pathname.replace(/\/?$/, '/');
+const withPage = site.projects.filter((p) => p.route);
+const here = withPage.find((p) => p.route === path);
+const next = here ? withPage[(withPage.indexOf(here) + 1) % withPage.length] : undefined;
+const nextPicture = next ? pictureOf(next) : null;
+const heroName = here?.imageKey ? vtName(here) : undefined;
 const schema = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -38,5 +51,23 @@ const schema = {
     <JsonLd data={schema} />
     <slot name="jsonld" />
   </Fragment>
+  {heroName && <style is:inline set:html={`[data-hero]{view-transition-name:${heroName}}`} />}
   <slot />
+  {
+    next && next !== here && (
+      <aside class="k k-next k-on-ink" aria-label="Next project">
+        <div class="k-wrap">
+          <a class:list={['k-next-link', { 'k-solo': !nextPicture }]} href={next.route}>
+            <span class="k-next-text">
+              {!nextPicture && <span class="k-dot" style={`view-transition-name:${vtName(next)}`} aria-hidden="true" />}
+              <span class="k-meta">Next project</span>
+              <span class="k-next-title">{next.title}</span>
+              <span class="k-next-sum">{next.summary}</span>
+            </span>
+            {nextPicture && <Pic picture={nextPicture} sizes="(min-width: 900px) 384px, 100vw" name={vtName(next)} />}
+          </a>
+        </div>
+      </aside>
+    )
+  }
 </BaseLayout>

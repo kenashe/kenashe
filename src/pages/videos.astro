@@ -1,0 +1,125 @@
+---
+// Videos. Everything here comes from src/data/videos.json, which scripts/sync-videos.mjs keeps in
+// step with YouTube. Nothing on this page is edited by hand: publish on YouTube and it appears.
+// Full-length videos and Shorts are kept apart: the latest full-length video leads, Shorts follow
+// straight after in their own portrait row, then the rest of the full-length videos.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Player from '../components/site/Player.astro';
+import VideoCard from '../components/site/VideoCard.astro';
+import ShortCard from '../components/site/ShortCard.astro';
+import { site } from '../lib/site';
+
+const description =
+  'Videos from Ken Ashe: AI explained in plain English, and what happens when he puts it to work. Full-length videos and Shorts from his YouTube channel.';
+const [first, ...others] = site.long;
+const rel = first?.related.find((r) => r.route);
+// The row under the latest video shows the newest Shorts. Every older one is listed at the foot of
+// the page (no limit, no paging), and the row links straight down to them, so the whole archive of
+// Shorts stays one click away however many videos there are.
+const ROW = 6;
+const shortsRow = site.shorts.slice(0, ROW);
+const shortsMore = site.shorts.slice(ROW);
+const CHANNEL = 'https://www.youtube.com/@KenAshe';
+---
+
+<BaseLayout
+  title="Videos"
+  description={description}
+  breadcrumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Videos', path: '/videos/' },
+  ]}
+>
+  <div class="k">
+    <section class="k-page-head">
+      <div class="k-wrap k-head-split">
+        <div>
+          <h1>Videos</h1>
+          <p class="k-lede">
+            AI explained in plain English, and what happens when I put it to work. New videos appear here as
+            they go up on YouTube.
+          </p>
+        </div>
+        <p><a class="k-btn k-solid" href={CHANNEL} rel="noopener">Subscribe on YouTube <span class="k-arr" aria-hidden="true">↗</span></a></p>
+      </div>
+    </section>
+
+    {
+      first && (
+        <section class="k-band k-featured" aria-label="Latest video">
+          <div class="k-wrap">
+            <div class="k-feature" id={`v-${first.videoId}`}>
+              <div class="k-feature-pic">
+                <Player video={first} eager sizes="(min-width: 900px) 58vw, 100vw" />
+              </div>
+              <div class="k-feature-text">
+                <p class="k-eyebrow">Latest video · {first.dateLabel}</p>
+                <h2>{first.title}</h2>
+                <p>{first.summary}</p>
+                <p class="k-actions">
+                  <a class="k-btn k-solid" href={first.watch} data-yt={first.videoId} data-title={first.title}>Watch the video</a>
+                  {rel && (
+                    <a class="k-text-link" href={rel.route}>
+                      {rel.type === 'project' ? 'The project behind it' : 'Read the write-up'} <span class="k-arr" aria-hidden="true">→</span>
+                    </a>
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      )
+    }
+
+    {
+      shortsRow.length > 0 && (
+        <section class="k-band k-tint k-shorts-band" id="shorts" aria-labelledby="shorts-h">
+          <div class="k-wrap">
+            <div class="k-band-head">
+              <h2 id="shorts-h">Shorts</h2>
+              <p>Quick takes, a minute or so each.</p>
+              {shortsMore.length > 0 && (
+                <a class="k-text-link" href="#more-shorts">
+                  All {site.shorts.length} Shorts <span class="k-arr" aria-hidden="true">↓</span>
+                </a>
+              )}
+            </div>
+            <div class="k-shorts" role="list">
+              {shortsRow.map((v) => <div role="listitem"><ShortCard video={v} /></div>)}
+            </div>
+          </div>
+        </section>
+      )
+    }
+
+    {
+      others.length > 0 && (
+        <section class="k-band" id="full-length" aria-labelledby="long-h">
+          <div class="k-wrap">
+            <div class="k-band-head">
+              <h2 id="long-h">Full-length videos</h2>
+            </div>
+            <div class="k-grid k-three">
+              {others.map((v) => <VideoCard video={v} />)}
+            </div>
+          </div>
+        </section>
+      )
+    }
+
+    {
+      shortsMore.length > 0 && (
+        <section class="k-band k-tint" id="more-shorts" aria-labelledby="more-shorts-h">
+          <div class="k-wrap">
+            <div class="k-band-head">
+              <h2 id="more-shorts-h">More Shorts</h2>
+            </div>
+            <div class="k-shorts k-shorts-all" role="list">
+              {shortsMore.map((v) => <div role="listitem"><ShortCard video={v} /></div>)}
+            </div>
+          </div>
+        </section>
+      )
+    }
+  </div>
+</BaseLayout>

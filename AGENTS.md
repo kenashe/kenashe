@@ -28,6 +28,7 @@ code and that have already caused production incidents.
 
 ```sh
 cd pipeline && npm run typecheck && npm test    # pipeline changes
+npm test                                         # site rules + video sync (no install needed)
 npm run build                                    # site changes (.astro/.mdx) — REQUIRED
 ```
 
@@ -50,6 +51,10 @@ plainly, and treat the next deploy as the real verification.
 | Change pillar cadence/tuning | `pipeline/config/deepdive.json` | `force` is shadow-only by design |
 | Swap a model | `config.ts` → `MODELS` | verify account access first → [D4](DECISIONS.md#d4) |
 | Pause everything | repo variable `PIPELINE_ENABLED=false` | no code change, no revert |
+| Add a project | one record in `src/data/builds.ts` | it appears on `/building/` (labelled Projects), is eligible for the homepage, and joins the next-project links. A write-up page (`src/pages/building/<slug>.astro` + `link`) and a picture (`image`) are optional → [docs/redesign-2026-11.md](docs/redesign-2026-11.md) |
+| Feature something / choose homepage projects / hide an item | `src/data/home.ts` | optional; an invalid choice is skipped with a build-log message, never a broken link |
+| Add an article published elsewhere (Forbes, HackerNoon…) | one record in `externalArticles`, `src/data/writing.ts` | Feeds the homepage, `/writing/` and the Newsroom's Bylines → [docs/external-articles.md](docs/external-articles.md). Never hand-write a byline into the Newsroom page |
+| Publish a video | nothing: upload to YouTube | `scripts/sync-videos.mjs` + the Video sync workflow → [docs/video-sync.md](docs/video-sync.md). Never edit `src/data/videos.json` by hand. To keep a public video off the site, add it to `src/data/video-exclusions.json` |
 | Add a topic hub | `src/data/topics.ts` (+ `BEACHHEADS`/`CANON` in `run.ts`) | rotation assumes 4 beachheads (`isoWeek % 4`) |
 
 ## Working style that fits this codebase
@@ -69,8 +74,12 @@ plainly, and treat the next deploy as the real verification.
 ## The human/machine content split (2026-08 repositioning)
 
 - `/blog/` is the **Digest**: everything in the `blog` content collection is machine-published.
-  The nav label is "Digest", the index and every post carry an "automated" banner and the
+  Its label is "Digest", the index and every post carry an "automated" banner and the
   byline `KenAshe Digest (automated)`. Do not rename it back to "Blog" or soften the labels.
+  Since the 2026-11 redesign the Digest, its topic hubs and the Newsroom are linked from the
+  **footer of every page**, not the primary navigation (Projects, Videos, Writing, About). Keep
+  those footer links: they are the Digest's sitewide internal links. The footer line under
+  "Digest" is derived from the pipeline's real state (`src/utils/digest-status.ts`).
 - Human-written pages live at `/writing/` as **static pages**, deliberately outside the
   content collection. There is NO `origin` frontmatter field, on purpose: adding one would
   change `src/content.config.ts`, which is frozen ([D15](DECISIONS.md#d15)). Collection
@@ -103,6 +112,28 @@ file is missing or the page never renders it, and **warns** `[writing] WARNING` 
 has no image at all (that essay is listed text-only, with no empty box). Treat the warning as
 a publishing defect to fix, not a state to leave. Rules are unit-tested:
 `node --experimental-strip-types --test src/data/writing-image-rules.test.ts`.
+
+## The creator-site design (2026-11)
+
+- Palette and fonts are tokens in `src/styles/global.css` (`--bg`, `--fg`, `--muted`, `--accent`,
+  `--surface`, `--border`). Reading surfaces are light; `.k-on-ink` re-points the same tokens for
+  the graphite areas. Write page styles against the tokens, never hex values, and every page takes
+  the palette. The mint (`--mint`) is for graphite surfaces; on light surfaces use `--accent` (teal).
+- Classes prefixed `k-` are the redesign's shared styles (also in `global.css`). The prefix keeps
+  them clear of Tailwind utilities and of page-scoped styles. Do not reuse unprefixed names there.
+- Approved wording (homepage introduction, About lead, Lucky Domains line) is asserted word for
+  word in `src/lib/site.test.ts`. Change the test and the copy together, and only when Ken has
+  approved new wording.
+- **Identity is frozen for now.** `SITE_TITLE`, `SITE_DESCRIPTION` and `personKenAshe` still say
+  "AI application builder" although the visible descriptor is "AI creator and builder". That is
+  deliberate: the identity change is a separate, coordinated pass across Ken's sites (D9). A test
+  pins both records.
+- **Project cards are text-only, everywhere, without exception** (Ken, Nov 30, 2026): no pictures,
+  video thumbnails, cover art or placeholders in `ProjectCard.astro` or any project listing. Rich
+  visuals belong on the project's own page. Project pictures are authentic or absent: a page
+  without one opens with the mint mark (`<Mark />`).
+- Readability floor on the redesigned pages: 14px text, 44px tap targets, WCAG AA contrast.
+  `npm test` covers the rules; the browser checks are described in `docs/redesign-2026-11.md`.
 
 ## Image assets: current vs archive
 

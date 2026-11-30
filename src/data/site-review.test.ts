@@ -11,8 +11,12 @@ test('every writing thumbnail has reviewed alt, including alternate compositions
     assert.ok(essay.image?.alt.trim(), essay.slug);
     if (essay.image?.thumbnail) assert.ok(essay.image.thumbnailAlt?.trim(), essay.slug);
   }
-  const index = read('src/pages/writing/index.astro');
-  assert.equal((index.match(/alt=\{cover.alt\}/g) ?? []).length, 2);
+  // Since the 2026-11 redesign the listing is drawn by WritingRow, which takes each picture and its
+  // reviewed alt text from coverOf() through pictureOf(); the alt is never retyped in a template.
+  const images = read('src/lib/images.ts');
+  assert.ok(images.includes("{ kind: 'asset', image: cover.image, alt: cover.alt }"));
+  assert.ok(read('src/components/site/WritingRow.astro').includes('pictureOf(w)'));
+  assert.ok(read('src/components/site/Pic.astro').includes('alt={picture.alt}'));
   assert.ok(read('src/data/writing-images.ts').includes('essay.image.thumbnailAlt ?? essay.image.alt'));
 });
 
@@ -49,13 +53,17 @@ test('stale Substack link is removed and social prompt is present', () => {
 });
 
 
-test('portrait stays below the unchanged homepage hero', () => {
+test('homepage portrait: the approved photo, sized, loaded first; the second portrait is lazy', () => {
+  // Replaces the pre-redesign check that the portrait stayed below a text-only hero. In the approved
+  // design the portrait is part of the introduction.
   const home = read('src/pages/index.astro');
-  const hero = home.slice(home.indexOf('<header class="hero">'), home.indexOf('</header>'));
-  assert.ok(!hero.includes('bring-portrait'));
-  assert.ok(home.indexOf('class="bring-intro"') > home.indexOf('id="bring-heading"'));
-  assert.ok(home.includes('width={160}'));
-  assert.ok(home.includes('loading="lazy"'));
+  const hero = home.slice(home.indexOf('class="k-hero-photo"'), home.indexOf('class="k-hero-text"'));
+  assert.ok(home.includes("import portrait from '../../public/images/ken-ashe-2026.jpeg';"));
+  assert.ok(hero.includes('src={portrait}') && hero.includes('loading="eager"') && hero.includes('fetchpriority="high"'));
+  assert.ok(hero.includes('alt="Ken Ashe, smiling, in a black polo shirt"'));
+  assert.ok(!/office/.test(home), 'no office portraits');
+  const about = home.slice(home.indexOf('k-about-in'));
+  assert.ok(about.includes('src={hoodie}') && about.includes('loading="lazy"'));
 });
 
 test('only the Digest hero loads eagerly; layout order stays unchanged', () => {
@@ -67,7 +75,8 @@ test('only the Digest hero loads eagerly; layout order stays unchanged', () => {
 });
 
 test('sponsored offer is linked and makes no promise of a positive review', () => {
-  assert.ok(read('src/pages/index.astro').includes('href="/work/"'));
+  // The offer is linked from the footer of every page (it was a line on the old homepage).
+  assert.ok(read('src/components/Footer.astro').includes('href="/work/"'));
   const work = read('src/pages/work.astro');
   assert.ok(work.includes('Payment covers the agreed work, not a positive review.'));
   assert.ok(work.replace(/\s+/g, ' ').includes('not a placement in the automated Digest'));

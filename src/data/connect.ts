@@ -11,6 +11,8 @@ export type ConnectIcon =
   | 'github'
   | 'youtube'
   | 'tiktok'
+  | 'instagram'
+  | 'facebook'
   | 'building'
   | 'contact'
   | 'globe'

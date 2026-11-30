@@ -4,7 +4,7 @@
 **Date**: June 2026  
 **Stack**: GitHub Actions, TypeScript, Claude Opus 4.8, GPT-5.5, GPT-Image-2.6 Sunburst, Postgres, pgvector, Vercel, Telegram
 
-An experiment in autonomous AI publishing: a daily pipeline that reads AI sources, selects what is worth writing about, writes and reviews its own posts, then publishes only the drafts that pass.
+An experiment in autonomous AI publishing: a pipeline that read AI sources each day, selected what was worth writing about, wrote and reviewed its own posts, then published only the drafts that passed. Publishing is currently paused.
 
 **Update, August 2026:** the public feed this system publishes is now labeled as the machine-published Digest (/blog/) and is no longer the front door of the site. The system itself remains the exhibit. Publishing can be paused at any time with the `PIPELINE_ENABLED` repository variable.
 

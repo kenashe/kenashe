@@ -4,7 +4,7 @@ import { SITE_URL } from '../consts';
 
 // /llms-full.txt — full markdown text of recent posts, concatenated for deep LLM
 // ingestion. Capped to the most recent MAX_POSTS so the file stays servable as the
-// pipeline publishes daily; the complete archive is discoverable via /sitemap-index.xml.
+// pipeline publishes; the complete archive is discoverable via /sitemap-index.xml.
 const MAX_POSTS = 100;
 
 export async function GET(_context: APIContext) {

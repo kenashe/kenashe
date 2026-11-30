@@ -7,22 +7,30 @@ export const AUTHOR = 'Ken Ashe';
 // SVG does not (notably Facebook/LinkedIn), so the card ships as a raster.
 export const DEFAULT_OG_IMAGE = '/og-default.png';
 
-// Order is deliberate: what Ken builds, what he writes, who he is, external coverage and
-// media info, then the autonomous digest last and labeled as such. Topics stay live at
-// /topics/ but are reached from the Digest and the footer, not the primary nav.
+// Primary navigation. The address /building/ is unchanged; only its label reads "Projects".
+// Newsroom, the Digest archive and Topics are reached from the footer (src/components/Footer.astro).
 export const NAV: { label: string; href: string }[] = [
-  { label: 'Building', href: '/building/' },
+  { label: 'Projects', href: '/building/' },
+  { label: 'Videos', href: '/videos/' },
   { label: 'Writing', href: '/writing/' },
   { label: 'About', href: '/about/' },
-  { label: 'Newsroom', href: '/newsroom/' },
-  { label: 'Digest', href: '/blog/' },
 ];
 
+// Every public profile, defined once. Each address also appears in personKenAshe.sameAs
+// (src/data/schema.ts), which is the verified list.
 export const SOCIAL: { label: string; href: string }[] = [
   { label: 'LinkedIn', href: 'https://www.linkedin.com/in/kenashe' },
   { label: 'X', href: 'https://x.com/kenashe' },
   { label: 'GitHub', href: 'https://github.com/kenashe' },
   { label: 'YouTube', href: 'https://www.youtube.com/@KenAshe' },
   { label: 'TikTok', href: 'https://www.tiktok.com/@ken.ashe' },
+  { label: 'Instagram', href: 'https://www.instagram.com/ken.ashe/' },
+  { label: 'Facebook', href: 'https://www.facebook.com/kenasheai/' },
   { label: 'Email', href: 'mailto:hello@kenashe.ai' },
 ];
+
+// The "follow" row (homepage, About, footer): the six places Ken posts, in this order.
+const FOLLOW_ORDER = ['YouTube', 'X', 'LinkedIn', 'Instagram', 'TikTok', 'Facebook'];
+export const FOLLOW: { label: string; href: string }[] = FOLLOW_ORDER.map(
+  (label) => SOCIAL.find((s) => s.label === label)!,
+);

@@ -1,0 +1,40 @@
+---
+// One picture shape everywhere (16:9, rounded), so a picture can travel from a card into its page.
+// `name` is the view-transition name; leave it out when the picture should not travel.
+import { Image } from 'astro:assets';
+import type { Picture } from '../../lib/images';
+
+interface Props {
+  picture: Picture | null;
+  name?: string;
+  sizes?: string;
+  eager?: boolean;
+  /** Portrait (9:16) frame, for Shorts. */
+  tall?: boolean;
+}
+const { picture, name, sizes = '(min-width: 900px) 50vw, 100vw', eager = false, tall = false } = Astro.props;
+const style = name ? `view-transition-name:${name}` : undefined;
+const widths = tall ? [240, 360, 540] : [480, 880, 1280];
+---
+
+{
+  picture ? (
+    <span class:list={['k-pic', { 'k-tall': tall }]} style={style}>
+      {picture.kind === 'asset' ? (
+        <Image
+          src={picture.image}
+          alt={picture.alt}
+          widths={widths.filter((w) => w <= picture.image.width).concat(widths.every((w) => w > picture.image.width) ? [picture.image.width] : [])}
+          sizes={sizes}
+          loading={eager ? 'eager' : 'lazy'}
+          fetchpriority={eager ? 'high' : 'auto'}
+          decoding="async"
+        />
+      ) : (
+        <img src={picture.src} alt={picture.alt} width={picture.width} height={picture.height} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+      )}
+    </span>
+  ) : (
+    <span class:list={['k-pic', 'k-blank', { 'k-tall': tall }]} style={style} aria-hidden="true" />
+  )
+}

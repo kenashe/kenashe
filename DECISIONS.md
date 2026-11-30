@@ -442,3 +442,100 @@ changing the stored standard.
 and the dead `MODELS.image` config. The public Building page stack for the autonomous blog now
 names the image model correctly (it still said `gpt-image-1`).
 
+## <a id="d21"></a>D21 — The creator-site redesign changes the frame, not the addresses or the Digest
+
+**Context (2026-11-29).** After five design rounds Ken approved a personality-led creator site:
+his name as the identity, navigation Projects / Videos / Writing / About, a graphite introduction
+with a mint accent, light reading surfaces. Search visibility had recently fallen, so the
+migration had to be provably neutral for everything already indexed.
+
+**Decision.**
+- No address moves. `/building/` keeps its path and is only *labelled* Projects. No redirect was
+  added or removed; `vercel.json` is byte-identical.
+- The Digest is untouched: articles, tag pages, topic hubs, their titles, descriptions,
+  canonicals, robots directives, structured data and sitemap membership are identical before and
+  after (compared page by page; record in `docs/redesign-2026-11.md`). Publishing stays paused.
+- Digest, Digest topics and Newsroom move from the header to the footer, which is on every page,
+  so each keeps a sitewide link and its click depth from the homepage. The homepage no longer
+  lists the three latest Digest articles (they go from depth 1 to depth 2).
+- The palette changed by re-pointing the existing design tokens, so existing page bodies were
+  re-themed without being rewritten. Project and essay bodies, headings and structured data stay
+  with their pages.
+- Identity (`personKenAshe`, `SITE_TITLE`, `SITE_DESCRIPTION`) is deliberately unchanged: it is
+  mirrored on other sites (D9) and will change in one coordinated pass.
+- `src/content.config.ts` and `astro.config.mjs` are untouched (D15).
+
+**Rollback.** Revert the merge commit (one PR), or use Vercel's Instant Rollback to the previous
+production deployment while deciding. An Instant Rollback switches off automatic assignment of the
+production domain; promote a deployment afterwards to restore it (`docs/redesign-2026-11.md`,
+"Rollback"). Nothing in the redesign migrates data.
+
+## <a id="d22"></a>D22 — Videos come from a committed archive, synced by a keyless script
+
+**Context (2026-11-29).** Ken publishes long videos and frequent Shorts and wants them on the
+site with no manual step, including renames, new thumbnails, deletions and privatised videos.
+
+**Decision.**
+- `scripts/sync-videos.mjs` maintains `src/data/videos.json` and `src/assets/videos/`; the site
+  builds from those files and never calls YouTube. A sync outage cannot break or empty the site.
+- Keyless by default (channel feed + YouTube's own full-length and Shorts playlist feeds + oEmbed
+  for availability). An API key is optional and only widens coverage. No paid service.
+- Removal needs two separate confirmations and is refused when implausibly many videos vanish at
+  once (D12: log the inputs to silent decisions). Removed records are marked, not erased.
+- The workflow commits as Ken Ashe (D3) and only when something changed, so there is no rebuild
+  every 30 minutes. Failures surface as a red run and one `video-sync` issue.
+- Thumbnails are stored as YouTube serves them (JPEG, ~100–250 KB each, about 3 MB for 16
+  videos); astro:assets makes the served sizes. This adds a few transforms per new video and does
+  not touch the content-layer cache (D15).
+
+**Added 2026-11-30, before launch (Ken's review).**
+- **Exclusion list.** `src/data/video-exclusions.json` names public videos Ken keeps off the site.
+  The site model enforces it at build time and the sync honours it on every run (never adds a
+  listed video; marks an archived one `excluded`), so no sync can restore an excluded video.
+- **Unclear availability keeps the video.** oEmbed's 401/403 means "private" or "public with
+  embedding off". That answer alone never removes anything: the sync asks the video's own page,
+  and if that does not answer clearly either, the video stays and the run finishes as `attention`.
+  Since 2026-11-30 the same holds after oEmbed's 404/400: a bot check, sign-in wall or unreadable
+  page keeps the video. Only the video's own page saying "private" or "unavailable" counts.
+- **Off until switched on.** The workflow runs only when `VIDEO_SYNC_ENABLED` is exactly `true`,
+  so the website launch and the automation are separate steps. Roll back = switch it off first.
+- **Least privilege.** The workflow's own `permissions:` block (`contents: write`,
+  `issues: write`) is all it needs; the repository default stays read-only.
+
+**Not chosen.** Fetching at build time (a YouTube hiccup would fail or empty a deploy); a
+client-side embed of the channel (nothing for crawlers, requests to YouTube on every visit); the
+Data API as a requirement (a credential to rotate for no gain at this channel size).
+
+## <a id="d23"></a>D23 — Writing is one dated list; project cards are text-only
+
+**Context (2026-11-30).** Ken's review of the redesign preview found the homepage's "recent
+writing" was not his three most recent pieces, his new Forbes article had nowhere to go, and
+project cards were borrowing YouTube thumbnails now that Videos is its own section.
+
+**Decision.**
+- **One writing list, ordered by original publication date.** `src/data/writing.ts` holds `essays`
+  and `externalArticles`. `site-model.ts` merges them and sorts by `published`; record order in the
+  file means nothing, and an "Updated …" label never moves a piece. The homepage shows the first
+  three of the same list `/writing/` shows. The homepage's no-repeat rule no longer applies to
+  writing: it was hiding the newest essays whenever their video was shown higher up.
+- **Articles published elsewhere are records, not markup.** One record feeds the homepage, the
+  Writing page (labelled "Published in …", linking out), the Newsroom's Bylines list and its
+  structured data. `versionOf` keeps a republished copy of an on-site essay to the Newsroom only.
+  Quoted expert-panel contributions stay a separate Newsroom list: they are not bylines.
+- **Forbes is described as membership and contribution.** "Forbes Business Council member and
+  contributor"; never coverage. The Forbes.com author page was verified and added to
+  `personKenAshe.sameAs` (the only change to that record; mirror it on luckydomains.io, D9).
+- **Project cards are text-only, everywhere** (Ken's final correction): the homepage, `/building/`
+  and "Smaller builds" use one card with no picture, whatever the record has. The listing is
+  consistent; project pages carry the visuals. Existing image assets and `image` fields stay.
+- **A project's picture is the `image` in its record or nothing.** The related video stays related
+  (`video`), and ordinary project pages show it as one compact link (`RelatedVideo.astro`) to its
+  entry on `/videos/`. Pages keep a player only where the video is the project (Returning Your
+  Things) or the project's own output (AI explainer producer). A page that no longer shows a
+  video no longer carries `VideoObject` structured data for it.
+- **The hero name is sized from its column** (container units) on desktop, so it cannot reach the
+  portrait at any window width or zoom.
+
+**Not chosen.** A separate homepage list for writing (one more thing to maintain); moving essays
+into a content collection (touches `src/content.config.ts`, D15); hiding the overflowing name
+behind the portrait; decorative placeholders for projects without pictures.
