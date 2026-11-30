@@ -1,6 +1,6 @@
 // Pictures for cards, resolved at build time through astro:assets (sized, optimized, with explicit
-// dimensions). Only authentic pictures are used: a video's own thumbnail, a project's own image or
-// the thumbnail of the video about it, an essay's declared cover. An item with none gets no picture;
+// dimensions). Only authentic pictures are used: a video's own thumbnail, the image explicitly
+// assigned to a project in its record, an essay's declared cover. An item with none gets no picture;
 // its card and page are laid out as text.
 import type { ImageMetadata } from 'astro';
 import type { Item, Video } from './site-model';
@@ -29,9 +29,9 @@ export function pictureOf(item: Item): Picture | null {
       if (!image) throw new Error(`[projects] "${item.title}" declares image "${own.file}" but src/assets/building/${own.file} does not exist`);
       return { kind: 'asset', image, alt: own.alt };
     }
-    const image = item.video ? videoThumb(item.video) : null;
-    return image ? { kind: 'asset', image, alt: `Still from the video “${item.video!.title}”` } : null;
+    return null; // no assigned image: the card is the text card. A related video never lends its thumbnail
   }
+  if (!item.record) return null; // an article published elsewhere has no picture here
   const cover = coverOf(item.record as EssayRecord);
   if (!cover) return null;
   return cover.kind === 'asset' ? { kind: 'asset', image: cover.image, alt: cover.alt } : cover;

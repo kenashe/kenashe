@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { model, plain, slugOf, type Settings, type VideoRecord, videoIdOf } from './site-model.ts';
 import { buildingCards } from '../data/building-cards.ts';
 import { projects as allProjects } from '../data/builds.ts';
-import { essays, DEFAULT_AUTHORSHIP } from '../data/writing.ts';
+import { essays, externalArticles, bylines, DEFAULT_AUTHORSHIP, type Essay as EssayRecord, type ExternalArticle } from '../data/writing.ts';
 import { home } from '../data/home.ts';
 import { NAV, SOCIAL, FOLLOW, SITE_TITLE, SITE_DESCRIPTION } from '../consts.ts';
 import { personKenAshe, websiteKenAshe } from '../data/schema.ts';
@@ -17,7 +17,7 @@ const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta
 const archive = JSON.parse(read('src/data/videos.json')) as VideoRecord[];
 const none: Settings = { featured: null, homeProjects: [], hide: [], corrections: {} };
 const site = (settings: Partial<Settings> = {}, videos = archive, projects = buildingCards) =>
-  model({ projects, essays, videos, settings: { ...none, ...settings }, defaultAuthorship: DEFAULT_AUTHORSHIP });
+  model({ projects, essays, externalArticles, videos, settings: { ...none, ...settings }, defaultAuthorship: DEFAULT_AUTHORSHIP });
 const flat = (s: string) => s.replace(/\s+/g, ' ');
 
 test('approved wording is used exactly on the homepage, with the aside inside the headline', () => {
@@ -95,7 +95,7 @@ test('homepage settings can never produce a broken link: with a page, without a 
   s = site({ featured: 'building:zerohuman', homeProjects: ['building:zerohuman'], hide: ['building:zerohuman'] });
   assert.notEqual(s.featured!.id, 'building:zerohuman'); assert.ok(!s.homeProjects.some((p) => p.id === 'building:zerohuman')); assert.match(s.warnings.join(' '), /also listed under hide/);
   // In every case, every route is a real path or null, never the text "null" or "undefined".
-  for (const x of [site(), s]) for (const i of [x.featured!, ...x.homeProjects, ...x.homeVideos, ...x.homeWriting]) assert.ok(i.route === null || /^\/[a-z]/.test(i.route), `${i.id} → ${i.route}`);
+  for (const x of [site(), s]) for (const i of [x.featured!, ...x.homeProjects, ...x.homeVideos, ...x.homeWriting]) assert.ok(i.route === null || /^\/[a-z]/.test(i.route) || (i.type === 'writing' && i.external && /^https:\/\//.test(i.route)), `${i.id} → ${i.route}`);
   const card = read('src/components/site/ProjectCard.astro');
   assert.ok(card.includes("const Tag = href ? 'a' : 'div';"), 'a project without a page is drawn as a plain block, not a link');
 });
@@ -117,14 +117,14 @@ test('projects without a picture are full citizens: eligible for the homepage, n
   assert.ok(withoutPicture.length >= 10, 'most projects have no picture today');
   assert.ok(s.homeProjects.some((p) => !p.imageKey), 'a project without a picture is on the homepage (ZeroHuman)');
   assert.equal(s.homeProjects.length, 3); assert.ok(s.homeProjects.every((p) => p.route), 'the automatic choice prefers projects with a write-up');
-  // Pictures are only ever a project's own image or the thumbnail of its own video.
-  for (const p of s.projects) if (p.imageKey) assert.ok(p.record.image || p.video, p.title);
+  // A project has a picture only when one is assigned in its record. A related video never lends its thumbnail.
+  for (const p of s.projects) assert.equal(Boolean(p.imageKey), Boolean(p.record.image), p.title);
   for (const p of allProjects) if (p.image) assert.ok(existsSync(new URL(`../assets/building/${p.image.file}`, import.meta.url)), p.image.file);
   const images = read('src/lib/images.ts'); assert.ok(!/placeholder|gradient|generate/i.test(images));
   const mark = read('src/components/site/Mark.astro'); assert.ok(mark.includes('!item.imageKey'), 'an image-free page opens with the mint mark, not a cover');
 });
 
-test('nothing is shown twice on the homepage, and a subject is not repeated in two forms', () => {
+test('nothing is shown twice on the homepage, and a project is not repeated as its video', () => {
   const s = site();
   const shown = [s.featured!, ...s.homeProjects, ...s.homeVideos, ...s.homeWriting];
   assert.equal(new Set(shown.map((i) => i.id)).size, shown.length);
@@ -165,12 +165,12 @@ test('video wording: corrections apply everywhere, stray formatting marks and tr
 test('each editable field has one source', () => {
   const s = site();
   for (const p of s.projects) { assert.ok(p.record.summary, `${p.title} has a plain summary in its record`); assert.equal(p.summary, p.record.summary); assert.equal(p.title, p.record.title); }
-  for (const w of s.writing) { const r = essays.find((e) => e.slug === w.slug)!; assert.equal(w.title, r.title); assert.equal(w.summary, r.dek); assert.equal(w.authorship, r.authorship ?? DEFAULT_AUTHORSHIP); }
-  assert.deepEqual([...new Set(s.writing.map((w) => w.authorship))].sort(), ['Firsthand account', 'Human-directed, AI-assisted', 'Human-written original, AI-assisted refresh', 'Written by hand']);
+  for (const w of s.writing.filter((x) => !x.external)) { const r = essays.find((e) => e.slug === w.slug)!; assert.equal(w.title, r.title); assert.equal(w.summary, r.dek); assert.equal(w.authorship, r.authorship ?? DEFAULT_AUTHORSHIP); }
+  assert.deepEqual([...new Set(s.writing.filter((w) => !w.external).map((w) => w.authorship))].sort(), ['Firsthand account', 'Human-directed, AI-assisted', 'Human-written original, AI-assisted refresh', 'Written by hand']);
   assert.equal(slugOf({ title: 'Six-agent email response team', dek: '' }), 'six-agent-email-response-team');
   // A project's link to its video lives in the project's record and nowhere else.
   for (const p of s.projects) if (p.record.video) assert.equal(p.video?.videoId, p.record.video, `${p.title}: its video is in the archive`);
-  for (const w of s.writing) if (w.record.video) assert.equal(w.video?.videoId, w.record.video, w.title);
+  for (const w of s.writing) if (w.record?.video) assert.equal(w.video?.videoId, w.record.video, w.title);
   assert.ok(!/All written by me/i.test(read('src/pages/writing/index.astro')));
   assert.ok(read('src/pages/writing/index.astro').includes('Essays, lessons from projects and personal stories.'));
 });
@@ -197,7 +197,12 @@ test('About: the chronology is corrected and the canonical bio and credentials a
 
 test('identity is not changed by this migration: Person and WebSite records, site title and description', () => {
   const sha = (o: unknown) => createHash('sha256').update(JSON.stringify(o)).digest('hex');
-  assert.equal(sha(personKenAshe), '78109a5c1fd7e0b31982674150568c2c14c2b404b642321e8394bde36934d2ab', 'personKenAshe is byte-identical to production at 8b35b45');
+  // The Person record is production's (8b35b45) plus exactly one thing: the verified Forbes.com author
+  // page at the end of sameAs (Ken's request, 2026-11-30). Take that one line away and it is byte-identical.
+  const FORBES = 'https://www.forbes.com/councils/forbesbusinesscouncil/people/kenashe/';
+  assert.equal(personKenAshe.sameAs.at(-1), FORBES); assert.equal(personKenAshe.sameAs.filter((u) => u === FORBES).length, 1);
+  assert.equal(sha({ ...personKenAshe, sameAs: personKenAshe.sameAs.slice(0, -1) }), '78109a5c1fd7e0b31982674150568c2c14c2b404b642321e8394bde36934d2ab', 'apart from that line, personKenAshe is byte-identical to production at 8b35b45');
+  assert.equal(sha(personKenAshe), '43e23337f188573410acf35b614750f8d79838a880237cf85e465266bb897bd6', 'the record to mirror on luckydomains.io (D9)');
   assert.equal(sha(websiteKenAshe), '628cfa49732f99b3bfbd8d623318457454a73df3a763ad4ef42557bd3febddfb');
   assert.equal(SITE_TITLE, 'Ken Ashe | AI Application Builder');
   assert.equal(SITE_DESCRIPTION, 'AI application builder shipping agents, automations, and AI-assisted websites in public.');
@@ -223,8 +228,8 @@ test('project and essay pages: the address, the heading and the body stay with t
   }
   const s = site();
   for (const p of s.projects.filter((x) => x.route)) assert.ok(existsSync(new URL(`../pages${p.route!.replace(/\/$/, '')}.astro`, import.meta.url)), `${p.route} exists`);
-  for (const w of s.writing) assert.ok(existsSync(new URL(`../pages/writing/${w.slug}/index.astro`, import.meta.url)), w.slug);
-  assert.equal(s.projects.length, 19); assert.equal(s.projects.filter((p) => p.route).length, 12); assert.equal(s.writing.length, 9);
+  for (const w of s.writing.filter((x) => !x.external)) assert.ok(existsSync(new URL(`../pages/writing/${w.slug}/index.astro`, import.meta.url)), w.slug);
+  assert.equal(s.projects.length, 19); assert.equal(s.projects.filter((p) => p.route).length, 12); assert.equal(s.writing.filter((w) => !w.external).length, 9);
 });
 
 test('the video player asks YouTube for nothing until someone presses play, and works as a plain link without scripts', () => {
@@ -297,4 +302,129 @@ test('Digest wording: no page says it still publishes daily while publishing is 
   assert.match(llms, /Publishing is currently paused; the archive remains online\./); assert.match(feed, /Publishing is currently paused\./);
   // Identity wording is deliberately untouched here.
   assert.match(llms, /'# Ken Ashe — AI application builder'/);
+});
+
+// ---- Post-review refinements (November 30, 2026)
+const withWriting = (e: EssayRecord[], x: ExternalArticle[], settings: Partial<Settings> = {}) =>
+  model({ projects: buildingCards, essays: e, externalArticles: x, videos: archive, settings: { ...none, ...settings }, defaultAuthorship: DEFAULT_AUTHORSHIP });
+
+test('recent writing: the three most recently published pieces, by original date, from the shared records', () => {
+  const s = site();
+  // One list, newest first by ORIGINAL publication date, whatever order the records are written in.
+  const dates = s.writing.map((w) => w.published); assert.deepEqual(dates, [...dates].sort().reverse());
+  assert.deepEqual(s.homeWriting.map((w) => w.id), s.writing.slice(0, 3).map((w) => w.id), 'the homepage shows the first three of the same list the Writing page shows');
+  assert.deepEqual(s.homeWriting.map((w) => w.title), ['Why Your Business Still Needs A Domain It Controls', '4 Tips for Making AI Videos That Feel Like Films', 'How to Solve the Bambu Lab Burr Puzzle (Step-by-Step Assembly Guide)']);
+  const shuffled = withWriting([...essays].reverse(), [...externalArticles].reverse());
+  assert.deepEqual(shuffled.writing.map((w) => w.id), s.writing.map((w) => w.id), 'record order does not matter');
+  // The cause of the wrong list: essays that go with a video shown higher up were being skipped. They no longer are.
+  const fourTips = s.writing.find((w) => w.slug === '4-tips-for-making-ai-videos-that-feel-like-films')!;
+  assert.ok(fourTips.video && s.homeVideos.some((v) => v.id === fourTips.video!.id), 'its video is on the homepage too');
+  assert.ok(s.homeWriting.includes(fourTips), 'and the essay is still listed as recent writing');
+  // A later update does not make an old piece look new: the 2016 essay refreshed in October 2026 stays in 2016.
+  const arms = s.writing.find((w) => w.slug === 'ashe-family-coat-of-arms')!;
+  assert.match(arms.dateLabel!, /Updated October 13, 2026/); assert.equal(arms.published, '2016-04-06');
+  assert.ok(s.writing.indexOf(arms) > s.writing.findIndex((w) => w.published < '2026-01-01') - 1 && !s.homeWriting.includes(arms));
+  const edited = withWriting(essays.map((e) => (e.slug === 'ashe-family-coat-of-arms' ? { ...e, date: 'April 6, 2016 · Updated December 25, 2026', dek: e.dek + ' Edited.' } : e)), externalArticles);
+  assert.deepEqual(edited.writing.map((w) => w.id), s.writing.map((w) => w.id), 'editing an old essay moves nothing');
+  // Only writing records are read: nothing from the Digest collection can appear.
+  assert.ok(s.writing.every((w) => (w.external ? /^https:\/\//.test(w.route!) : /^\/writing\//.test(w.route!))));
+  assert.ok(!read('src/lib/site.ts').includes('astro:content'), 'the site model never reads the Digest collection');
+  // No separate homepage list exists.
+  assert.ok(!('homeWriting' in home) && !/writing/i.test(Object.keys(home).join(' ')));
+  assert.match(read('src/pages/index.astro'), /site\.homeWriting\.map\(\(w\) => <WritingRow essay=\{w\} \/>\)/);
+  assert.match(read('src/pages/writing/index.astro'), /site\.writing\.map\(\(w\) => <WritingRow essay=\{w\} \/>\)/);
+  // hide still works, and the next most recent piece takes the place.
+  const hidden = site({ hide: [s.homeWriting[0].id] });
+  assert.deepEqual(hidden.homeWriting.map((w) => w.id), s.writing.slice(1, 4).map((w) => w.id)); assert.equal(hidden.writing.length, s.writing.length);
+});
+
+test('recent writing: adding one record updates the homepage, the Writing page and the Newsroom list', () => {
+  const s = site();
+  // 1. a new article published elsewhere
+  const ext: ExternalArticle = { title: 'A New Article Somewhere Else', url: 'https://www.example.com/a-new-article/', publication: 'Example Magazine', site: 'Example.com', published: '2026-12-05', dek: 'What it says.' };
+  let t = withWriting(essays, [...externalArticles, ext]); // added at the END of the list on purpose
+  assert.equal(t.homeWriting[0].title, ext.title); assert.equal(t.writing[0].title, ext.title);
+  assert.deepEqual(t.homeWriting.slice(1).map((w) => w.id), s.homeWriting.slice(0, 2).map((w) => w.id), 'the previous first two move down; the third drops off');
+  assert.deepEqual(t.homeWriting[0].external, { publication: 'Example Magazine', site: 'Example.com', via: null }); assert.equal(t.homeWriting[0].route, ext.url); assert.equal(t.homeWriting[0].dateLabel, 'December 5, 2026');
+  // 2. a new essay on this site
+  const essay: EssayRecord = { slug: 'a-new-essay', title: 'A New Essay Here', date: 'December 9, 2026', published: '2026-12-09', dek: 'About something.' };
+  t = withWriting([...essays, essay], [...externalArticles, ext]);
+  assert.deepEqual(t.homeWriting.map((w) => w.title), ['A New Essay Here', 'A New Article Somewhere Else', 'Why Your Business Still Needs A Domain It Controls']);
+  assert.equal(t.homeWriting[0].route, '/writing/a-new-essay/'); assert.equal(t.homeWriting[0].external, null);
+  // 3. an older article added later lands in its own place and leaves the homepage alone
+  t = withWriting(essays, [...externalArticles, { ...ext, published: '2019-03-01' }]);
+  assert.deepEqual(t.homeWriting.map((w) => w.id), s.homeWriting.map((w) => w.id)); assert.equal(t.writing.length, s.writing.length + 1);
+  // 4. a republished version of an essay here is a byline in the Newsroom, not a second row on the Writing page
+  for (const x of externalArticles.filter((a) => a.versionOf)) { assert.ok(essays.some((e) => e.slug === x.versionOf), x.title); assert.ok(!s.writing.some((w) => w.route === x.url)); assert.ok(bylines().includes(x)); }
+  assert.equal(s.writing.filter((w) => w.external).length, externalArticles.filter((a) => !a.versionOf).length);
+  t = withWriting(essays, [...externalArticles, { ...ext, newsroomOnly: true }]); assert.ok(!t.writing.some((w) => w.route === ext.url), 'newsroomOnly keeps it off the homepage and the Writing page');
+  // 5. a record that cannot work is reported, not shown broken
+  assert.match(withWriting(essays, [{ ...ext, published: 'Dec 5' }]).warnings.join(' '), /needs published as YYYY-MM-DD/);
+  assert.match(withWriting(essays, [{ ...ext, versionOf: 'no-such-essay' }]).warnings.join(' '), /not an essay on this site/);
+  assert.deepEqual(s.warnings, []);
+  // The Newsroom reads the same records, newest first, for both the visible list and its structured data.
+  const newsroom = read('src/pages/newsroom/index.astro');
+  assert.match(newsroom, /const bylineList = bylines\(\);/); assert.match(newsroom, /bylineList\.map\(\(b\) => \(/); assert.match(newsroom, /const bylineSchema = bylineList\.map/);
+  assert.ok(!newsroom.includes('notablemen.com/blog/'), 'no hand-written byline entries remain on the page');
+  const b = bylines(); assert.deepEqual(b.map((x) => x.published), [...b.map((x) => x.published)].sort().reverse()); assert.equal(b.length, 8);
+});
+
+test('Forbes: the article and the profile are recorded once, labelled accurately, and appear where they should', () => {
+  const article = externalArticles.find((x) => x.publication === 'Forbes')!;
+  assert.deepEqual({ ...article, dek: '' }, { title: 'Why Your Business Still Needs A Domain It Controls', url: 'https://www.forbes.com/councils/forbesbusinesscouncil/2026/11/30/why-your-business-still-needs-a-domain-it-controls/', publication: 'Forbes', site: 'Forbes.com', via: 'Forbes Business Council', published: '2026-11-30', dek: '' });
+  assert.ok(article.dek.length > 60 && article.dek.length < 320, 'a short description');
+  for (const sentence of ['I’ve spent years building websites', 'Build on an address you control', 'Use other platforms to grow, but keep an address']) assert.ok(!article.dek.includes(sentence), 'in our own words, not the article’s');
+  const s = site(); const row = s.homeWriting[0];
+  assert.equal(row.route, article.url); assert.deepEqual(row.external, { publication: 'Forbes', site: 'Forbes.com', via: 'Forbes Business Council' }); assert.equal(s.writing[0], row); assert.equal(bylines()[0], article);
+  const rowSrc = read('src/components/site/WritingRow.astro');
+  assert.match(rowSrc, /Published in \$\{x\.publication\}/); assert.match(rowSrc, /target: '_blank', rel: 'noopener'/);
+  // The profile: Person sameAs, About, Media Kit. The relationship is membership and contribution, never coverage.
+  const PROFILE = 'https://www.forbes.com/councils/forbesbusinesscouncil/people/kenashe/';
+  assert.ok(personKenAshe.sameAs.includes(PROFILE));
+  const about = read('src/pages/about.astro'), newsroom = read('src/pages/newsroom/index.astro');
+  assert.ok(about.includes(`href="${PROFILE}"`)); assert.match(about, /Forbes Business Council<\/a><\/span>\s*<span>Member and contributor \(2026–Present\)<\/span>/);
+  assert.ok(newsroom.includes(`const FORBES_PROFILE = '${PROFILE}'`)); assert.match(flat(newsroom), /Ken Ashe is a Forbes Business Council member and contributor/); assert.match(flat(newsroom), /not as Forbes coverage of him/);
+  for (const src of [about, newsroom, read('src/data/writing.ts'), read('src/pages/index.astro')]) assert.ok(!/featured in Forbes|Forbes contributor\b(?! )|as seen in Forbes|Forbes columnist|Forbes writer/i.test(src));
+  // Quoted expert-panel contributions stay a separate list: they are not bylines.
+  assert.match(newsroom, /const councilContributions = \[/); assert.ok(!externalArticles.some((x) => /16-ways-to-reduce|year-end-burnout/.test(x.url)));
+});
+
+test('projects: a card has a picture only when one is assigned; the video relationship is kept', () => {
+  const s = site();
+  const withPicture = s.projects.filter((p) => p.imageKey).map((p) => p.slug).sort();
+  assert.deepEqual(withPicture, allProjects.filter((p) => p.image && !p.unlisted).map((p) => slugOf(p)).sort());
+  assert.deepEqual(withPicture, ['ai-explainer-producer', 'returning-your-things']);
+  const linked = s.projects.filter((p) => p.video);
+  assert.equal(linked.length, 5, 'five projects still have their video'); 
+  for (const p of linked) { assert.ok(p.related.includes(p.video!)); assert.ok(p.video!.related.includes(p), 'and the video still links back to the project'); }
+  for (const slug of ['ai-agent-economy', 'autonomous-seo-agent', 'autonomous-ai-blog']) { const p = s.projects.find((x) => x.slug === slug)!; assert.ok(p.video, slug); assert.equal(p.imageKey, null, `${slug} is a text card`); }
+  const images = read('src/lib/images.ts');
+  assert.ok(!/item\.video/.test(images) && !/Still from the video/.test(images), 'no fallback to a video thumbnail');
+  const card = read('src/components/site/ProjectCard.astro'); assert.match(card, /const picture = text \? null : pictureOf\(p\);/); assert.match(card, /'k-card', 'k-note'/);
+  assert.match(read('src/pages/index.astro'), /site\.homeProjects\.map\(\(p\) => <ProjectCard/);
+});
+
+test('project pages: a compact related-video link, except where the video is the project or its output', () => {
+  const page = (slug: string) => read(`src/pages/building/${slug}.astro`);
+  for (const slug of ['ai-agent-economy', 'autonomous-seo-agent', 'autonomous-ai-blog']) {
+    const src = page(slug);
+    assert.match(src, /<RelatedVideo /, slug); assert.ok(!/<iframe/.test(src), `${slug}: no embedded player`); assert.ok(!/VideoObject/.test(src), `${slug}: no VideoObject for a video the page does not show`);
+  }
+  assert.match(page('ai-agent-economy'), /<RelatedVideo id="demo"/); assert.match(page('autonomous-seo-agent'), /<RelatedVideo id="demo"/);
+  assert.ok(allProjects.some((p) => p.link === '/building/autonomous-seo-agent/#demo'), 'the #demo address still lands on something');
+  // Kept: the film is the project; the explainer videos are what the explainer agent produced.
+  const film = page('returning-your-things'); assert.match(film, /<iframe/); assert.match(film, /'@type': 'VideoObject'/);
+  assert.match(page('ai-explainer-producer'), /<iframe/);
+  assert.ok(!existsSync(new URL('../components/site/ProjectVideo.astro', import.meta.url)));
+  const rv = read('src/components/site/RelatedVideo.astro'); assert.ok(!/Player|iframe|<img|Pic\b/.test(rv.split('---')[2]), 'a text link only');
+});
+
+test('homepage hero: the name is sized from its own column on desktop, and the phone layout is untouched', () => {
+  const css = read('src/styles/global.css');
+  assert.match(css, /@media \(min-width:901px\)\{\s*\.k-hero-id\{container-type:inline-size\}\s*\.k-hero h1\{font-size:clamp\(4\.4rem,11\.6vw,10\.4rem\)\}\s*@supports \(font-size:1cqi\)\{\.k-hero h1\{font-size:clamp\(4\.4rem,min\(11\.6vw,25\.4cqi\),12rem\)\}\}/);
+  assert.match(css, /\.k-hero h1\{font-size:18\.6vw;white-space:normal;line-height:\.84;margin-left:-\.03em\}/, 'phone rule unchanged');
+  assert.match(css, /\.k-hero h1\{font-size:10\.6vw\}/, 'tablet rule unchanged');
+  assert.ok(!/\.k-hero[^{]*\{[^}]*overflow:hidden/.test(css), 'nothing is hidden to make it fit');
+  const homepage = read('src/pages/index.astro');
+  for (const t of ['AI creator and builder', '<h1>Ken Ashe</h1>', 'Making sense of AI.', 'Making things with it.', 'Occasionally getting carried away.']) assert.ok(homepage.includes(t), t);
 });

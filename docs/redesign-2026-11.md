@@ -31,13 +31,16 @@ Decisions behind it: [DECISIONS.md D21 and D22](../DECISIONS.md#d21). Video sync
 | Add a page file and `link` to that record (optional) | The card links to the write-up | Next build |
 | Add `image: { file, alt }` and a file in `src/assets/building/` (optional) | The card and homepage show the picture | Next build |
 | Change `title` or `summary` in the record | Every card and list. The page heading stays with its page file | Next build |
-| Add an essay to `src/data/writing.ts` and its page | Writing list, homepage | Next build |
+| Add an essay to `src/data/writing.ts` and its page | Writing list, homepage (if it is one of the three most recent) | Next build |
+| Add an article published elsewhere to `externalArticles` in `src/data/writing.ts` | Homepage recent writing, Writing list, Newsroom Bylines and its structured data, Media Kit's "most recent byline" | Next build |
 | Set `featured`, `homeProjects` or `hide` in `src/data/home.ts` (optional) | The homepage only | Next build |
 | Add a profile to `SOCIAL` in `src/consts.ts` | Footer; add it to `FOLLOW_ORDER` for the homepage row | Next build |
 
 Nothing on the homepage is positioned by hand. With `home.ts` left alone it shows the newest
 full-length video ("Latest video"), the three newest projects with a write-up, three more videos
-and the three newest essays, never repeating an item or a subject.
+and the three most recently published pieces of writing (essays here and articles published
+elsewhere, by original publication date). Projects and videos never repeat an item or a subject;
+recent writing is simply the latest three.
 
 ## SEO: before and after
 
@@ -219,6 +222,30 @@ the revert.
    videos it has.
 
 Nothing in this change migrates or deletes data, so a rollback loses nothing.
+
+## Refinements after Ken's review (November 30)
+
+A second, focused change on top of the redesign (decision record: [D23](../DECISIONS.md#d23)).
+
+| What | Before | Now |
+|---|---|---|
+| Homepage "And to read" | Essays in the order of the records, thinned by the no-repeat rule, so the newest essays were skipped when their video was shown above. Articles published elsewhere were not included | The three most recently published pieces, by original publication date, from the same list `/writing/` shows. Articles published elsewhere are included and labelled |
+| Articles published elsewhere | Hand-written markup in the Newsroom | Records in `src/data/writing.ts` ([how to add one](external-articles.md)) feeding the homepage, `/writing/`, Newsroom Bylines and its structured data |
+| Hero name on wide screens | Sized from the window only; from about 1,500px wide it outgrew its column and reached the portrait at 1,680px and wider | Sized from its own column. At least 94px from the portrait at every width from 641 to 5,120px and at browser zoom from 50% to 300%. Phone layout unchanged |
+| Project cards | Borrowed the thumbnail of the related video | A picture only when `image` is set in the record (2 of 12 today); otherwise the text card |
+| Video on project pages | Large player on five pages | A one-line "Related video" link on three (AI agent economy, Autonomous SEO agent, Autonomous AI blog). Kept on Returning Your Things (the film is the project) and AI explainer producer (the videos are what the agent produced) |
+| Forbes | Council profile link on About | Forbes article in the writing records; Forbes.com author page on About, in the Media Kit and in `personKenAshe.sameAs` |
+| Header at 360 to 374px wide | 6px wider than the screen | Fits |
+
+SEO effect, measured against the redesign branch: no page added or removed; titles, descriptions,
+canonicals, robots directives and the sitemap are identical on all 2,125 pages. Structured data
+changed on 1,429 pages: on 1,426 of them (including every Digest article, because each carries
+the Person record) the only difference is the one added `sameAs` line; the other three are About
+(`dateModified`), AI agent economy (its `VideoObject` removed with the player) and the Newsroom
+(the Forbes byline). Results: `docs/migrations/redesign-2026-11/refinements/`.
+
+**To do outside this repository:** add the same `sameAs` line to the three copies of the Person
+record on luckydomains.io (D9), so the two sites stay identical.
 
 ## Known issues and open decisions
 

@@ -17,8 +17,8 @@ export type Project = {
   // Optional CTA label for `link` (defaults to "Read the build"), e.g. "Watch the demo".
   cta?: string;
   // The YouTube id of the video about this project, when there is one. One field, used everywhere:
-  // the video card links back to the project, and the project borrows the video's thumbnail when it
-  // has no picture of its own.
+  // the video card links back to the project, and the project's page links to the video. The video
+  // never supplies the project's picture: that is `image` below, or nothing.
   video?: string;
   // An authentic picture of the project (a screenshot, a still, a photo), in src/assets/building/.
   // Optional on purpose. A project without one is shown as a text card and its page opens with the

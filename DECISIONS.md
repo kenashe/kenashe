@@ -502,3 +502,33 @@ site with no manual step, including renames, new thumbnails, deletions and priva
 client-side embed of the channel (nothing for crawlers, requests to YouTube on every visit); the
 Data API as a requirement (a credential to rotate for no gain at this channel size).
 
+## <a id="d23"></a>D23 — Writing is one dated list; projects show only assigned pictures
+
+**Context (2026-11-30).** Ken's review of the redesign preview found the homepage's "recent
+writing" was not his three most recent pieces, his new Forbes article had nowhere to go, and
+project cards were borrowing YouTube thumbnails now that Videos is its own section.
+
+**Decision.**
+- **One writing list, ordered by original publication date.** `src/data/writing.ts` holds `essays`
+  and `externalArticles`. `site-model.ts` merges them and sorts by `published`; record order in the
+  file means nothing, and an "Updated …" label never moves a piece. The homepage shows the first
+  three of the same list `/writing/` shows. The homepage's no-repeat rule no longer applies to
+  writing: it was hiding the newest essays whenever their video was shown higher up.
+- **Articles published elsewhere are records, not markup.** One record feeds the homepage, the
+  Writing page (labelled "Published in …", linking out), the Newsroom's Bylines list and its
+  structured data. `versionOf` keeps a republished copy of an on-site essay to the Newsroom only.
+  Quoted expert-panel contributions stay a separate Newsroom list: they are not bylines.
+- **Forbes is described as membership and contribution.** "Forbes Business Council member and
+  contributor"; never coverage. The Forbes.com author page was verified and added to
+  `personKenAshe.sameAs` (the only change to that record; mirror it on luckydomains.io, D9).
+- **A project's picture is the `image` in its record or nothing.** The related video stays related
+  (`video`), and ordinary project pages show it as one compact link (`RelatedVideo.astro`) to its
+  entry on `/videos/`. Pages keep a player only where the video is the project (Returning Your
+  Things) or the project's own output (AI explainer producer). A page that no longer shows a
+  video no longer carries `VideoObject` structured data for it.
+- **The hero name is sized from its column** (container units) on desktop, so it cannot reach the
+  portrait at any window width or zoom.
+
+**Not chosen.** A separate homepage list for writing (one more thing to maintain); moving essays
+into a content collection (touches `src/content.config.ts`, D15); hiding the overflowing name
+behind the portrait; decorative placeholders for projects without pictures.

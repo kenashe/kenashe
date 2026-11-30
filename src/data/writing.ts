@@ -1,5 +1,11 @@
-// Metadata for the human-directed essays under /writing/. The index page renders this
-// list, and each essay page reads its own entry, so title/date/authorship live in one place.
+// THE WRITING RECORDS. Two lists, read by every page that shows writing (src/lib/site-model.ts):
+//   essays            essays published on this site, each with its own page under /writing/
+//   externalArticles  articles Ken wrote that another publication published (further down)
+// The homepage, the Writing page and the Newsroom all read these records and order them by
+// `published`, the original publication date. The order of the records in this file does not
+// matter, and there is no separate homepage list.
+//
+// Each essay page reads its own entry, so title/date/authorship live in one place.
 //
 // `authorship` is the on-page label for how a piece was produced. It is optional: essays
 // without one fall back to DEFAULT_AUTHORSHIP. Set it per essay; never special-case a slug
@@ -26,7 +32,7 @@ export interface Essay {
   slug: string;
   title: string;
   date: string; // as displayed on the index
-  published: string; // ISO date for structured data (datePublished)
+  published: string; // ISO date of ORIGINAL publication. Lists sort by it; structured data uses it. A later update never changes it
   dek: string;
   authorship?: string;
   image?: EssayImage; // omit only when the essay genuinely has no suitable image (listed text-only)
@@ -156,6 +162,121 @@ export const essays: Essay[] = [
     },
   },
 ];
+
+// ---------------------------------------------------------------------------------------------
+// ARTICLES PUBLISHED ELSEWHERE. Pieces Ken wrote that another publication published (Forbes,
+// HackerNoon, ...). One record here is all it takes: the article then appears, by its date,
+//   - in the homepage's recent writing (the three most recent pieces of writing, on-site or not),
+//   - on the Writing page, labelled with the publication and linking straight to it,
+//   - in the Newsroom under Bylines, and in that page's structured data,
+//   - in the Media Kit's "Published work" note when it is the most recent one.
+// Nothing else needs editing. To add one, copy a record to the top of the list and fill it in:
+//
+//   {
+//     title: 'The title exactly as published',
+//     url: 'https://www.example.com/the-article/',      // the original article
+//     publication: 'Example Magazine',                    // shown as the publisher
+//     site: 'Example.com',                                // for "Read on Example.com"
+//     published: '2027-01-15',                            // the day it was first published
+//     dek: 'One or two sentences in your own words about what the article says.',
+//   },
+//
+// `published` is the original publication date and never changes; the lists sort by it, so
+// correcting a record later cannot make an old article look new.
+// `dek` is a short original description. Never paste the article's own text.
+// `via` (optional) names the program it was published through, e.g. 'Forbes Business Council'.
+// `versionOf` (optional) is the slug of an essay on this site that the article is a republished
+// version of. Those are listed in the Newsroom only, so the same piece is not listed twice on
+// the Writing page.
+// `newsroomOnly: true` (optional) keeps an article out of the homepage and the Writing page while
+// leaving it in the Newsroom's Bylines, for a byline that does not belong beside the essays.
+// Quoted contributions to someone else's article are not bylines: they live in the Newsroom's
+// "Forbes Business Council Contributions" list.
+export interface ExternalArticle {
+  title: string;
+  url: string;
+  publication: string;
+  site: string;
+  published: string; // ISO date (YYYY-MM-DD) of original publication
+  dek: string;
+  via?: string;
+  versionOf?: string;
+  newsroomOnly?: boolean;
+}
+
+export const externalArticles: ExternalArticle[] = [
+  {
+    title: 'Why Your Business Still Needs A Domain It Controls',
+    url: 'https://www.forbes.com/councils/forbesbusinesscouncil/2026/11/30/why-your-business-still-needs-a-domain-it-controls/',
+    publication: 'Forbes',
+    site: 'Forbes.com',
+    via: 'Forbes Business Council',
+    published: '2026-11-30',
+    dek: 'Social platforms are good for being found, but an account can be suspended or throttled overnight. Why a business still needs a web address it controls and can move, why owning a domain does not earn trust by itself, and what to settle before AI agents start acting for the business.',
+  },
+  {
+    title: 'After 20 Years in Corporate America, I Redefined What Success Meant',
+    url: 'https://notablemen.com/blog/after-20-years-in-corporate-america-i-redefined-what-success-meant',
+    publication: 'Notable Men',
+    site: 'NotableMen.com',
+    published: '2026-10-26',
+    dek: 'A first-person essay on leaving a two-decade corporate career to run Lucky Domains full time.',
+  },
+  {
+    title: 'My Automated Blog Got Cited. Is That a Good Thing?',
+    url: 'https://hackernoon.com/my-automated-blog-got-cited-is-that-a-good-thing',
+    publication: 'HackerNoon',
+    site: 'HackerNoon.com',
+    published: '2026-09-16',
+    dek: 'An AI-assisted news site cited an article from the automated Digest. What that citation proves, what it does not, and why a backlink does not need to become an endorsement.',
+    versionOf: 'my-automated-blog-got-cited',
+  },
+  {
+    title: 'AI Agents Sounded Smart Until the Game Proved Them Wrong',
+    url: 'https://hackernoon.com/ai-agents-sounded-smart-until-the-game-proved-them-wrong',
+    publication: 'HackerNoon',
+    site: 'HackerNoon.com',
+    published: '2026-09-10',
+    dek: 'Four AI agents playing Werewolf produced confident social reasoning from evidence that did not exist, and the fix was an environment with a shared public record that could contradict them.',
+    versionOf: 'ai-agents-reasoning-from-events-that-never-happened',
+  },
+  {
+    title: '7 Reasons To Invest In Bank Of America Heading In 2017',
+    url: 'https://www.investing.com/analysis/seven-reasons-to-invest-in-bank-of-america-heading-in-2017-200171060',
+    publication: 'Investing.com',
+    site: 'Investing.com',
+    published: '2016-12-29',
+    dek: 'Seven reasons Bank of America looked like a buy for 2017: sub-book valuation, buybacks, a raised dividend, rising rates, cost cuts, deregulation, and lower corporate taxes.',
+  },
+  {
+    title: "It's The Big Banks Time To Shine",
+    url: "https://www.investing.com/analysis/it's-the-big-banks-time-to-shine-200170694",
+    publication: 'Investing.com',
+    site: 'Investing.com',
+    published: '2016-12-23',
+    dek: 'Why a Dodd-Frank rollback, rising interest rates, and lower corporate taxes pointed to further gains for Bank of America, Goldman Sachs, and JPMorgan after the 2016 election.',
+  },
+  {
+    title: 'Project Budgets and ROI',
+    url: 'https://www.projecttimes.com/articles/project-budgets-and-roi/',
+    publication: 'Project Times',
+    site: 'ProjectTimes.com',
+    published: '2016-08-17',
+    dek: 'Applying budget ranges, ROI, and net present value to project estimating.',
+  },
+  {
+    title: 'Personal Branding: An Important Step',
+    url: 'https://www.projectmanagement.com/articles/318225/Personal-Branding--An-Important-Step',
+    publication: 'ProjectManagement.com (PMI)',
+    site: 'ProjectManagement.com',
+    published: '2016-02-11',
+    dek: "Written for PMI's ProjectManagement.com. Free registration required to read in full.",
+  },
+];
+
+// Every byline, newest first by original publication date (the Newsroom's list).
+export const bylines = (): ExternalArticle[] =>
+  [...externalArticles].sort((a, b) => b.published.localeCompare(a.published));
 
 export const hrefFor = (e: Essay): string => `/writing/${e.slug}/`;
 

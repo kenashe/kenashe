@@ -48,7 +48,9 @@ One record per item, and one module that decides what the homepage shows:
   every card), optional `link` (write-up), `video` (YouTube id) and `image` (an authentic picture
   in `src/assets/building/`). `unlisted: true` keeps a record off the site. The page heading of a
   write-up is the title line in its own page file, deliberately separate from the card title.
-- `src/data/writing.ts` — essays (unchanged), plus optional `video`.
+- `src/data/writing.ts` — the writing records: `essays` (on-site, each with optional `video`) and
+  `externalArticles` (articles published elsewhere). The homepage, `/writing/` and the Newsroom's
+  Bylines all read them and order by `published`, the original publication date.
 - `src/data/videos.json` + `src/assets/videos/` — written only by `scripts/sync-videos.mjs`
   ([docs/video-sync.md](docs/video-sync.md)). The build never contacts YouTube.
 - `src/data/home.ts` — optional homepage choices: `featured`, `homeProjects`, `hide`, `corrections`.

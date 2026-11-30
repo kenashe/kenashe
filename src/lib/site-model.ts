@@ -28,6 +28,17 @@ export interface EssayRecord {
   image?: { alt: string };
   video?: string;
 }
+export interface ExternalArticleRecord {
+  title: string;
+  url: string;
+  publication: string;
+  site: string;
+  published: string;
+  dek: string;
+  via?: string;
+  versionOf?: string;
+  newsroomOnly?: boolean;
+}
 export interface VideoRecord {
   videoId: string;
   title: string;
@@ -64,10 +75,16 @@ export interface Project extends Base {
 }
 export interface Essay extends Base {
   type: 'writing';
+  /** The last part of the essay's address. Empty for an article published elsewhere. */
   slug: string;
-  record: EssayRecord;
+  /** The essay's own record. Null for an article published elsewhere. */
+  record: EssayRecord | null;
   authorship: string;
   video: Video | null;
+  /** Original publication date (ISO). Writing is ordered by this, newest first. */
+  published: string;
+  /** Set when the piece was published by someone else: `route` is then the original article. */
+  external: { publication: string; site: string; via: string | null } | null;
 }
 export interface Video extends Base {
   type: 'video';
@@ -86,6 +103,11 @@ export const day = (iso: string): string => {
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 };
 // A record's link may point at a section of its page (…/#demo). Cards open the page itself.
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const longDay = (iso: string): string => {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return `${MONTHS_LONG[m - 1]} ${d}, ${y}`;
+};
 export const routeOf = (p: ProjectRecord): string | null => p.link?.split('#')[0] || null;
 export const slugOf = (p: ProjectRecord): string =>
   routeOf(p)?.match(/^\/building\/([^/]+)\/?$/)?.[1] ??
@@ -114,6 +136,8 @@ export function model(input: {
   videos: VideoRecord[];
   settings: Settings;
   defaultAuthorship?: string;
+  /** Articles published elsewhere (src/data/writing.ts). */
+  externalArticles?: ExternalArticleRecord[];
   /** src/data/video-exclusions.json. Enforced here as well as in the sync, so an exclusion takes
    *  effect on the next build even if the sync is switched off or has not run yet. */
   excludedVideos?: unknown[];
@@ -151,16 +175,31 @@ export function model(input: {
     return {
       id: `building:${slug}`, type: 'project', slug, record: p, title: p.title, summary: p.summary || p.dek,
       dateLabel: p.shippedAt || p.footer?.[0] || null, route: routeOf(p), video,
-      // A project's picture: its own authentic image, otherwise the thumbnail of the video about it. Otherwise none.
-      imageKey: p.image ? `building:${slug}` : video?.imageKey ?? null, related: [],
+      // A project's picture is the image explicitly assigned in its record, and nothing else. The
+      // video about a project stays linked to it (`video`, `related`) but never lends its thumbnail.
+      imageKey: p.image ? `building:${slug}` : null, related: [],
     };
   });
-  const writing: Essay[] = input.essays.map((w): Essay => ({
-    id: `writing:${w.slug}`, type: 'writing', slug: w.slug, record: w, title: w.title, summary: w.dek,
-    dateLabel: w.date, route: `/writing/${w.slug}/`, authorship: w.authorship ?? input.defaultAuthorship ?? '',
-    video: w.video ? videoById.get(w.video) ?? null : null,
-    imageKey: w.image ? `writing:${w.slug}` : null, related: [],
-  }));
+  // Writing: the essays on this site and the articles published elsewhere, in one list, ordered by
+  // ORIGINAL publication date, newest first. The order of the records does not matter, and a later
+  // update to an old piece (shown in its date label) does not move it. An article that is a
+  // republished version of an essay here (`versionOf`) is left out, so nothing is listed twice, and so
+  // is one marked `newsroomOnly`.
+  const slugs = new Set(input.essays.map((w) => w.slug));
+  const writing: Essay[] = [
+    ...input.essays.map((w): Essay => ({
+      id: `writing:${w.slug}`, type: 'writing', slug: w.slug, record: w, title: w.title, summary: w.dek,
+      dateLabel: w.date, route: `/writing/${w.slug}/`, authorship: w.authorship ?? input.defaultAuthorship ?? '',
+      video: w.video ? videoById.get(w.video) ?? null : null,
+      imageKey: w.image ? `writing:${w.slug}` : null, related: [],
+      published: w.published, external: null,
+    })),
+    ...(input.externalArticles ?? []).filter((x) => !x.versionOf && !x.newsroomOnly).map((x): Essay => ({
+      id: `writing:${x.url}`, type: 'writing', slug: '', record: null, title: x.title, summary: x.dek,
+      dateLabel: longDay(x.published), route: x.url, authorship: '', video: null, imageKey: null, related: [],
+      published: x.published, external: { publication: x.publication, site: x.site, via: x.via ?? null },
+    })),
+  ].sort((a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0));
 
   const all = new Map<string, Item>([...projects, ...writing, ...videos].map((i) => [i.id, i]));
   for (const i of [...projects, ...writing]) {
@@ -169,6 +208,11 @@ export function model(input: {
 
   // ---- homepage choices (src/data/home.ts). Every choice is checked; none can produce a broken link.
   const warnings: string[] = [];
+  for (const x of input.externalArticles ?? []) {
+    if (!/^https:\/\//.test(x.url)) warnings.push(`writing: "${x.title}" needs a full https address in url.`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(x.published)) warnings.push(`writing: "${x.title}" needs published as YYYY-MM-DD.`);
+    if (x.versionOf && !slugs.has(x.versionOf)) warnings.push(`writing: "${x.title}" says it is a version of "${x.versionOf}", which is not an essay on this site.`);
+  }
   for (const b of badExclusions) warnings.push(`video-exclusions.json: ${b} is not a YouTube address or video id, so it has no effect.`);
   const ok = (i: Item | undefined | null): i is Item => Boolean(i) && !hidden.has(i!.id);
   const choose = (id: string, setting: string, type?: Item['type']): Item | null => {
@@ -217,7 +261,10 @@ export function model(input: {
   const homeProjects = [...first, ...fill([...projects.filter((p) => p.route), ...projects.filter((p) => !p.route)], 3 - first.length)];
   const homeVideos = fill(long, 3);
   const homeShorts = fill(shorts, 4);
-  const homeWriting = fill(writing, 3);
+  // Recent writing: simply the three most recently published pieces that are not hidden. Unlike the
+  // rows above, this is not thinned by the no-repeat rule: an essay that goes with a video shown
+  // higher up is still one of the latest things written, and leaving it out made the list wrong.
+  const homeWriting = writing.filter(ok).slice(0, 3);
 
   return { projects, writing, videos, long, shorts, all, featured, featuredMode, featuredLabel, homeProjects, homeVideos, homeShorts, homeWriting, warnings };
 }
