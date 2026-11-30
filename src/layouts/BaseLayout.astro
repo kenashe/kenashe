@@ -55,16 +55,6 @@ const showFollow =
     <!-- Bing Webmaster Tools (also feeds Copilot). Public verification token, not a secret. -->
     <meta name="msvalidate.01" content="6DF5B577AAA9520E88350DC0EDE61BBD" />
     <slot name="page-robots" />
-    <Analytics />
-    {/*
-      Vercel Speed Insights: real-user Core Web Vitals, shown in the project's
-      Speed Insights tab. Loaded as a plain script rather than via
-      @vercel/speed-insights on purpose — it is the same endpoint the package
-      injects, and it avoids adding a dependency we cannot lock (npm is not
-      reachable from the agent sandbox, so package-lock.json could not be
-      regenerated). Swap in the package if you ever add it with a real install.
-    */}
-    <script defer src="/_vercel/speed-insights/script.js"></script>
     {/*
       Two small enhancements, inline so they are ready before the first paint. The site works
       without this script: every video picture is an ordinary link to YouTube, and the picture
@@ -85,8 +75,12 @@ const showFollow =
             el.style.viewTransitionName = keep ? el.dataset.vt : 'none';
           });
         };
-        addEventListener('pageswap', (ev) => { if (ev.viewTransition) only(ev.activation?.entry?.url); });
-        addEventListener('pagereveal', (ev) => { if (ev.viewTransition) only(globalThis.navigation?.activation?.from?.url); });
+        // A browser may skip a transition (a quick second click, a resize). That is fine: the page
+        // has already changed. The catch only keeps the skip from being reported as an error.
+        const quiet = (vt) => { vt.ready?.catch(() => {}); vt.finished?.catch(() => {}); };
+        addEventListener('unhandledrejection', (ev) => { if (ev.reason?.name === 'AbortError' && /Transition was skipped/.test(ev.reason.message)) ev.preventDefault(); });
+        addEventListener('pageswap', (ev) => { if (ev.viewTransition) { quiet(ev.viewTransition); only(ev.activation?.entry?.url); } });
+        addEventListener('pagereveal', (ev) => { if (ev.viewTransition) { quiet(ev.viewTransition); only(globalThis.navigation?.activation?.from?.url); } });
 
         // 2. Videos. A player is loaded only when someone chooses to watch: in place when the picture
         //    is large, otherwise in a dialog. Nothing is requested from YouTube before that.
@@ -144,5 +138,22 @@ const showFollow =
       {showFollow && <FollowNote narrow />}
     </main>
     <Footer />
+    {/*
+      Analytics sit at the end of the body, not in the head. <Analytics /> renders a custom element,
+      and any non-head element inside <head> makes the browser close the head on the spot, which
+      pushed every stylesheet into the body. Stylesheets in the body do not hold back the first
+      paint, so the cross-page picture transition (which needs its styles before that paint) only
+      ran when the stylesheet was already cached. Both scripts load exactly as before.
+    */}
+    <Analytics />
+    {/*
+      Vercel Speed Insights: real-user Core Web Vitals, shown in the project's
+      Speed Insights tab. Loaded as a plain script rather than via
+      @vercel/speed-insights on purpose — it is the same endpoint the package
+      injects, and it avoids adding a dependency we cannot lock (npm is not
+      reachable from the agent sandbox, so package-lock.json could not be
+      regenerated). Swap in the package if you ever add it with a real install.
+    */}
+    <script defer src="/_vercel/speed-insights/script.js"></script>
   </body>
 </html>
