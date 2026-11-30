@@ -1,0 +1,141 @@
+---
+// One entry in a writing list, in the site's original style: a mono date line, the title and the
+// description, with the essay's thumbnail on the Writing page. Used by /writing/ and the homepage,
+// so both read the same records (src/lib/site-model.ts) and look the same. An article published
+// elsewhere names its publication and opens the original in a new tab.
+import { Image } from 'astro:assets';
+import type { Essay } from '../lib/site-model';
+import { pictureOf } from '../lib/images';
+
+interface Props {
+  essay: Essay;
+  /** Show the essay's thumbnail (the Writing page does; the homepage list does not). */
+  thumb?: boolean;
+}
+const { essay: w, thumb = false } = Astro.props;
+const picture = thumb ? pictureOf(w) : null;
+const x = w.external;
+---
+
+<li class="entry">
+  <a href={w.route} {...(x ? { target: '_blank', rel: 'noopener' } : {})}>
+    <span class="entry-text">
+      <span class="entry-date">
+        {w.dateLabel}
+        {x ? (
+          <span class="entry-pub">
+            <span aria-hidden="true"> · </span>Published in {x.publication}{x.via && ` (${x.via})`} <span aria-hidden="true">↗</span>
+          </span>
+        ) : (
+          w.authorship && <span class="entry-how"><span aria-hidden="true"> · </span>{w.authorship}</span>
+        )}
+      </span>
+      <span class="entry-title">{w.title}</span>
+      <span class="entry-dek">{w.summary}</span>
+    </span>
+    {
+      picture?.kind === 'asset' && (
+        <span class="entry-thumb">
+          <Image
+            src={picture.image}
+            alt={picture.alt}
+            widths={[240, 480, 720]}
+            sizes="(min-width: 40rem) 240px, calc(100vw - 3rem)"
+            loading="lazy"
+            decoding="async"
+          />
+        </span>
+      )
+    }
+    {
+      picture?.kind === 'inline' && (
+        <span class="entry-thumb">
+          <img src={picture.src} alt={picture.alt} width={picture.width} height={picture.height} loading="lazy" decoding="async" />
+        </span>
+      )
+    }
+  </a>
+</li>
+
+<style>
+  .entry {
+    border-top: 1px solid var(--border);
+  }
+  .entry:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+  .entry a {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.5rem 0;
+    text-decoration: none;
+    color: inherit;
+  }
+  .entry a:hover .entry-title {
+    color: var(--accent);
+  }
+  .entry-text {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .entry-thumb {
+    display: block;
+    order: -1;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--border);
+  }
+  .entry-thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  @media (min-width: 40rem) {
+    .entry a {
+      flex-direction: row;
+      align-items: flex-start;
+      gap: 1.5rem;
+    }
+    .entry-thumb {
+      order: 0;
+      flex: 0 0 240px;
+      width: 240px;
+    }
+  }
+  .entry-date {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-bottom: 0.4rem;
+  }
+  .entry-pub {
+    color: var(--accent);
+  }
+  .entry-title {
+    display: block;
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    color: var(--fg);
+    margin-bottom: 0.4rem;
+    transition: color 150ms ease;
+  }
+  .entry-dek {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+</style>

@@ -6,23 +6,20 @@ import BaseLayout from './BaseLayout.astro';
 import JsonLd from '../components/JsonLd.astro';
 import { personKenAshe, websiteKenAshe } from '../data/schema';
 import { SITE_URL } from '../consts';
-import { site, vtName } from '../lib/site';
-import Pic from '../components/site/Pic.astro';
-import { pictureOf } from '../lib/images';
+import { site } from '../lib/site';
 
 type Props = ComponentProps<typeof BaseLayout> & { title: string; description: string };
 const { title, description, image } = Astro.props;
 const url = new URL(Astro.url.pathname, SITE_URL).toString();
 
-// The project's own record, found by this page's address. It names the picture that travels in
-// from the project's card (pages mark that element with `data-hero`), and decides the "next
-// project" link, which follows the order of the Projects page and wraps around at the end.
+// The project's own record, found by this page's address. It decides the "next build" link at the
+// foot of the page, which follows the order of the Projects page and wraps around at the end. The
+// link is text-only, like every project card.
 const path = Astro.url.pathname.replace(/\/?$/, '/');
 const withPage = site.projects.filter((p) => p.route);
 const here = withPage.find((p) => p.route === path);
 const next = here ? withPage[(withPage.indexOf(here) + 1) % withPage.length] : undefined;
-const nextPicture = next ? pictureOf(next) : null;
-const heroName = here?.imageKey ? vtName(here) : undefined;
+const nextStatus = next?.record.status;
 const schema = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -51,23 +48,78 @@ const schema = {
     <JsonLd data={schema} />
     <slot name="jsonld" />
   </Fragment>
-  {heroName && <style is:inline set:html={`[data-hero]{view-transition-name:${heroName}}`} />}
   <slot />
   {
     next && next !== here && (
-      <aside class="k k-next k-on-ink" aria-label="Next project">
-        <div class="k-wrap">
-          <a class:list={['k-next-link', { 'k-solo': !nextPicture }]} href={next.route}>
-            <span class="k-next-text">
-              {!nextPicture && <span class="k-dot" style={`view-transition-name:${vtName(next)}`} aria-hidden="true" />}
-              <span class="k-meta">Next project</span>
-              <span class="k-next-title">{next.title}</span>
-              <span class="k-next-sum">{next.summary}</span>
-            </span>
-            {nextPicture && <Pic picture={nextPicture} sizes="(min-width: 900px) 384px, 100vw" name={vtName(next)} />}
-          </a>
-        </div>
+      <aside class="next-build" aria-label="Next project">
+        <a href={next.route}>
+          <span class="next-head">
+            <span class="next-label">// next build</span>
+            {nextStatus && <span class={`next-status next-${nextStatus.toLowerCase()}`}>{nextStatus}</span>}
+          </span>
+          <span class="next-title">{next.title} <span aria-hidden="true">→</span></span>
+          <span class="next-sum">{next.record.dek}</span>
+        </a>
       </aside>
     )
   }
 </BaseLayout>
+
+<style>
+  .next-build {
+    max-width: var(--reading-width);
+    margin: 4rem auto 0;
+    padding: 0 1.5rem;
+    box-sizing: border-box;
+  }
+  .next-build a {
+    display: block;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 1.25rem 1.5rem 1.35rem;
+    text-decoration: none;
+    color: var(--fg);
+    transition: border-color 200ms ease, transform 200ms ease;
+  }
+  .next-build a:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+  .next-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.6rem;
+  }
+  .next-label,
+  .next-status {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .next-label { color: var(--accent); }
+  .next-status { color: var(--muted); }
+  .next-status.next-live { color: var(--accent-2); }
+  .next-title {
+    display: block;
+    font-family: var(--font-display);
+    font-size: clamp(1.25rem, 2.4vw, 1.5rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .next-sum {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .next-build a { transition: none; }
+    .next-build a:hover { transform: none; }
+  }
+</style>

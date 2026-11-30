@@ -22,13 +22,13 @@ const flat = (s: string) => s.replace(/\s+/g, ' ');
 
 test('approved wording is used exactly on the homepage, with the aside inside the headline', () => {
   const page = flat(read('src/pages/index.astro'));
-  assert.ok(page.includes('<p class="k-eyebrow">AI creator and builder</p> <h1>Ken Ashe</h1>'));
-  assert.ok(page.includes('<p class="k-headline"> <span>Making sense of AI.</span> <span>Making things with it.</span> <span class="k-headline-aside">Occasionally getting carried away.</span> </p>'));
+  assert.ok(page.includes('<p class="hero-mark"><span aria-hidden="true">// </span>AI creator and builder</p> <h1 class="hero-headline">Ken Ashe</h1>'));
+  assert.ok(page.includes('<p class="hero-lead"> <span>Making sense of AI.</span> <span>Making things with it.</span> <span class="hero-aside">Occasionally getting carried away.</span> </p>'));
   assert.equal(page.split('Occasionally getting carried away.').length - 1, 1, 'the aside appears once');
   assert.ok(page.includes('I explain AI in plain English and put it to work on real projects, from apps and videos to new business ideas. Follow along to learn something useful and see what I try next.'));
-  assert.ok(page.includes('<a class="k-btn k-solid" href="/videos/">Watch my videos'));
-  assert.ok(page.includes('<a class="k-btn k-line" href="/building/">Explore my projects'));
-  assert.ok(page.indexOf('Explore my projects') < page.indexOf('<FollowRow icons />'), 'the social row sits beneath the two buttons');
+  assert.ok(page.includes('<a class="cta cta-primary" href="/videos/"> Watch my videos'));
+  assert.ok(page.includes('<a class="cta cta-ghost" href="/building/"> Explore my projects'));
+  assert.ok(page.indexOf('Explore my projects') < page.indexOf('<FollowRow label="Follow" />'), 'the social row sits beneath the two buttons');
   assert.ok(page.includes('I also run <a href="https://luckydomains.io/" rel="noopener">Lucky Domains</a>, a digital presence studio for the AI era.'));
   assert.ok(!/filmmak/i.test(page));
 });
@@ -39,9 +39,10 @@ test('navigation is Projects, Videos, Writing, About; Newsroom and the Digest ar
     { label: 'Writing', href: '/writing/' }, { label: 'About', href: '/about/' },
   ]);
   const footer = read('src/components/Footer.astro');
-  for (const href of ['/newsroom/', '/newsroom/#media-kit', '/blog/', '/topics/', '/work/', '/privacy/', '/terms/', '/disclosure/', '/writing/rss.xml', '/rss.xml'])
-    assert.ok(footer.includes(`href="${href}"`), `footer links ${href}`);
-  assert.ok(footer.includes('Digital presence studio.'));
+  // The restored footer keeps its links in small lists (href: '/newsroom/') as well as in markup.
+  for (const href of ['/building/', '/videos/', '/writing/', '/newsroom/', '/newsroom/#media-kit', '/blog/', '/topics/', '/work/', '/privacy/', '/terms/', '/disclosure/', '/writing/rss.xml', '/rss.xml'])
+    assert.ok(footer.includes(`href="${href}"`) || footer.includes(`href: '${href}'`), `footer links ${href}`);
+  assert.ok(footer.includes("digestPaused ? 'Digest (paused)' : 'Digest'"), 'the footer says the Digest is paused while it is');
   assert.ok(read('src/utils/digest-status.ts').includes('Automated articles. Publishing is paused.'));
   const header = read('src/components/Header.astro');
   assert.ok(!/newsroom|\/blog\//i.test(header));
@@ -96,8 +97,8 @@ test('homepage settings can never produce a broken link: with a page, without a 
   assert.notEqual(s.featured!.id, 'building:zerohuman'); assert.ok(!s.homeProjects.some((p) => p.id === 'building:zerohuman')); assert.match(s.warnings.join(' '), /also listed under hide/);
   // In every case, every route is a real path or null, never the text "null" or "undefined".
   for (const x of [site(), s]) for (const i of [x.featured!, ...x.homeProjects, ...x.homeVideos, ...x.homeWriting]) assert.ok(i.route === null || /^\/[a-z]/.test(i.route) || (i.type === 'writing' && i.external && /^https:\/\//.test(i.route)), `${i.id} → ${i.route}`);
-  const card = read('src/components/site/ProjectCard.astro');
-  assert.ok(card.includes("const Tag = href ? 'a' : 'div';"), 'a project without a page is drawn as a plain block, not a link');
+  const card = read('src/components/BuildCard.astro');
+  assert.ok(card.includes('p.link && ('), 'a project without a page has no link, so nothing leads nowhere');
 });
 
 test('hiding an item removes it from the homepage only; its page and its list entries stay', () => {
@@ -121,7 +122,7 @@ test('projects without a picture are full citizens: eligible for the homepage, n
   for (const p of s.projects) assert.equal(Boolean(p.imageKey), Boolean(p.record.image), p.title);
   for (const p of allProjects) if (p.image) assert.ok(existsSync(new URL(`../assets/building/${p.image.file}`, import.meta.url)), p.image.file);
   const images = read('src/lib/images.ts'); assert.ok(!/placeholder|gradient|generate/i.test(images));
-  const mark = read('src/components/site/Mark.astro'); assert.ok(mark.includes('!item.imageKey'), 'an image-free page opens with the mint mark, not a cover');
+  assert.ok(!/<img|<Image|pictureOf/.test(read('src/components/BuildCard.astro')), 'a card is never given a cover');
 });
 
 test('nothing is shown twice on the homepage, and a project is not repeated as its video', () => {
@@ -167,7 +168,7 @@ test('each editable field has one source', () => {
   for (const p of s.projects) { assert.ok(p.record.summary, `${p.title} has a plain summary in its record`); assert.equal(p.summary, p.record.summary); assert.equal(p.title, p.record.title); }
   for (const w of s.writing.filter((x) => !x.external)) { const r = essays.find((e) => e.slug === w.slug)!; assert.equal(w.title, r.title); assert.equal(w.summary, r.dek); assert.equal(w.authorship, r.authorship ?? DEFAULT_AUTHORSHIP); }
   assert.deepEqual([...new Set(s.writing.filter((w) => !w.external).map((w) => w.authorship))].sort(), ['Firsthand account', 'Human-directed, AI-assisted', 'Human-written original, AI-assisted refresh', 'Written by hand']);
-  assert.equal(slugOf({ title: 'Six-agent email response team', dek: '' }), 'six-agent-email-response-team');
+  assert.equal(slugOf({ title: 'Six-agent email response team', dek: '', status: 'SHIPPED', stack: [] }), 'six-agent-email-response-team');
   // A project's link to its video lives in the project's record and nowhere else.
   for (const p of s.projects) if (p.record.video) assert.equal(p.video?.videoId, p.record.video, `${p.title}: its video is in the archive`);
   for (const w of s.writing) if (w.record?.video) assert.equal(w.video?.videoId, w.record.video, w.title);
@@ -190,7 +191,7 @@ test('About: the chronology is corrected and the canonical bio and credentials a
   assert.ok(about.includes('In February 2026 I went full-time on <a href="https://luckydomains.io/" rel="noopener">Lucky Domains</a>'));
   assert.ok(!/ultimately served|finished as Director/.test(about), 'Prudential is no longer presented as the last corporate role');
   assert.ok(about.indexOf('Prudential Financial') < about.indexOf('then at Noom') && about.indexOf('then at Noom') < about.indexOf('In February 2026'));
-  assert.ok(about.includes('<p class="bio">Ken Ashe is a builder, entrepreneur, CPA and PMP who documents what he builds, tests, and learns at KenAshe.ai.'), 'the canonical third-person bio is kept word for word');
+  assert.ok(about.includes('<h2 id="bio-h">Short bio</h2> <p class="canonical-bio">Ken Ashe is a builder, entrepreneur, CPA and PMP who documents what he builds, tests, and learns at KenAshe.ai. Much of his current work explores AI, automation, crypto, and emerging technology. He combines existing models, APIs, coding tools, and automation platforms to build agents, websites, and workflows. He is also the <a href="https://luckydomains.io/founder/ken-ashe/" target="_blank" rel="noopener">founder of Lucky Domains</a>, a digital presence studio for the AI era, and is based in New Jersey.</p>'), 'the canonical third-person bio is kept word for word, under Short bio');
   assert.deepEqual(credentialTiers.flatMap((t) => t.items.map((c) => c.name.match(/\(([^)]+)\)/)![1])), ['CPA', 'CGMA', 'PMP', 'PMI-ACP']);
   assert.ok(!/opinions I.m willing to defend/i.test(about)); assert.ok(about.includes('id="speaking-judging"'), 'the existing anchor still works');
 });
@@ -222,7 +223,11 @@ test('project and essay pages: the address, the heading and the body stay with t
   assert.equal(pages.length, 12);
   for (const page of pages) {
     const src = read(`src/pages/building/${page}`);
-    assert.ok(src.includes('<Mark />') || src.includes('data-hero'), `${page} opens with the mint mark or names its picture`);
+    // Returning Your Things has its own "// short film" label and no section headings, as before the redesign.
+    if (page !== 'returning-your-things.astro') {
+      assert.ok(src.includes('<p class="page-mark" aria-hidden="true">// build</p>'), `${page} opens with the original // build mark`);
+      assert.ok(src.includes("content: '// ';"), `${page}: section headings keep the amber // prefix`);
+    }
     assert.ok(/<a href="\/building\/">.*Projects<\/a>/s.test(src), `${page}: the way back is labelled Projects`);
     assert.ok(src.includes("{ name: 'Projects', path: '/building/' }"), page);
   }
@@ -331,8 +336,8 @@ test('recent writing: the three most recently published pieces, by original date
   assert.ok(!read('src/lib/site.ts').includes('astro:content'), 'the site model never reads the Digest collection');
   // No separate homepage list exists.
   assert.ok(!('homeWriting' in home) && !/writing/i.test(Object.keys(home).join(' ')));
-  assert.match(read('src/pages/index.astro'), /site\.homeWriting\.map\(\(w\) => <WritingRow essay=\{w\} \/>\)/);
-  assert.match(read('src/pages/writing/index.astro'), /site\.writing\.map\(\(w\) => <WritingRow essay=\{w\} \/>\)/);
+  assert.match(read('src/pages/index.astro'), /site\.homeWriting\.map\(\(w\) => <EssayEntry essay=\{w\} \/>\)/);
+  assert.match(read('src/pages/writing/index.astro'), /site\.writing\.map\(\(w\) => <EssayEntry essay=\{w\} thumb \/>\)/);
   // hide still works, and the next most recent piece takes the place.
   const hidden = site({ hide: [s.homeWriting[0].id] });
   assert.deepEqual(hidden.homeWriting.map((w) => w.id), s.writing.slice(1, 4).map((w) => w.id)); assert.equal(hidden.writing.length, s.writing.length);
@@ -376,13 +381,13 @@ test('Forbes: the article and the profile are recorded once, labelled accurately
   for (const sentence of ['I’ve spent years building websites', 'Build on an address you control', 'Use other platforms to grow, but keep an address']) assert.ok(!article.dek.includes(sentence), 'in our own words, not the article’s');
   const s = site(); const row = s.homeWriting[0];
   assert.equal(row.route, article.url); assert.deepEqual(row.external, { publication: 'Forbes', site: 'Forbes.com', via: 'Forbes Business Council' }); assert.equal(s.writing[0], row); assert.equal(bylines()[0], article);
-  const rowSrc = read('src/components/site/WritingRow.astro');
-  assert.match(rowSrc, /Published in \$\{x\.publication\}/); assert.match(rowSrc, /target: '_blank', rel: 'noopener'/);
+  const rowSrc = read('src/components/EssayEntry.astro');
+  assert.match(rowSrc, /Published in \{x\.publication\}\{x\.via && ` \(\$\{x\.via\}\)`\}/); assert.match(rowSrc, /target: '_blank', rel: 'noopener'/);
   // The profile: Person sameAs, About, Media Kit. The relationship is membership and contribution, never coverage.
   const PROFILE = 'https://www.forbes.com/councils/forbesbusinesscouncil/people/kenashe/';
   assert.ok(personKenAshe.sameAs.includes(PROFILE));
   const about = read('src/pages/about.astro'), newsroom = read('src/pages/newsroom/index.astro');
-  assert.ok(about.includes(`href="${PROFILE}"`)); assert.match(about, /Forbes Business Council<\/a><\/span>\s*<span>Member and contributor \(2026–Present\)<\/span>/);
+  assert.ok(about.includes(`href="${PROFILE}"`)); assert.match(about, /Forbes Business Council<\/a><\/span>\s*<span class="cred-issuer">Member and contributor \(2026–Present\)<\/span>/);
   assert.ok(newsroom.includes(`const FORBES_PROFILE = '${PROFILE}'`)); assert.match(flat(newsroom), /Ken Ashe is a Forbes Business Council member and contributor/); assert.match(flat(newsroom), /not as Forbes coverage of him/);
   for (const src of [about, newsroom, read('src/data/writing.ts'), read('src/pages/index.astro')]) assert.ok(!/featured in Forbes|Forbes contributor\b(?! )|as seen in Forbes|Forbes columnist|Forbes writer/i.test(src));
   // Quoted expert-panel contributions stay a separate list: they are not bylines.
@@ -401,11 +406,16 @@ test('projects: every card is text-only; a project has a picture only when one i
   const images = read('src/lib/images.ts');
   assert.ok(!/item\.video/.test(images) && !/Still from the video/.test(images), 'no fallback to a video thumbnail');
   // Every project card is a text card, whatever the record has. Pictures stay on the project's own page.
-  const card = read('src/components/site/ProjectCard.astro');
-  assert.ok(!/pictureOf|<Pic|<img|Pic\.astro|images'/.test(card), 'the card component cannot draw a picture'); assert.match(card, /'k-card', 'k-note'/);
-  for (const page of ['src/pages/index.astro', 'src/pages/building.astro']) assert.ok(!/<ProjectCard[^>]*(sizes|text)/.test(read(page)), `${page} passes no picture options`);
+  // The card is the original "receipt": status, description, stack, date, link. It cannot draw a picture.
+  const card = read('src/components/BuildCard.astro');
+  assert.ok(!/pictureOf|<Pic|<img|<Image|images'|image/.test(card.split('<style>')[0]), 'the card component cannot draw a picture');
+  for (const t of ['badge-${p.status.toLowerCase()}', 'receipt-stack', 'p.stack.map', 'receipt-meta-key">Shipped']) assert.ok(card.includes(t), t);
+  assert.ok(!existsSync(new URL('../components/site/ProjectCard.astro', import.meta.url)), 'one project card only');
   assert.ok(allProjects.filter((p) => p.image).length >= 2, 'the assigned images stay in the records for the project pages');
-  assert.match(read('src/pages/index.astro'), /site\.homeProjects\.map\(\(p\) => <ProjectCard/);
+  assert.match(read('src/pages/index.astro'), /site\.homeProjects\.map\(\(p\) => <BuildCard project=\{p\.record\} \/>\)/);
+  assert.match(read('src/pages/building.astro'), /site\.projects\.map\(\(p\) => <BuildCard project=\{p\.record\} \/>\)/);
+  // The "next build" link at the foot of a project page is text-only as well.
+  assert.ok(!/Pic|pictureOf|<img/.test(read('src/layouts/BuildLayout.astro')));
 });
 
 test('project pages: a compact related-video link, except where the video is the project or its output', () => {
@@ -423,12 +433,19 @@ test('project pages: a compact related-video link, except where the video is the
   const rv = read('src/components/site/RelatedVideo.astro'); assert.ok(!/Player|iframe|<img|Pic\b/.test(rv.split('---')[2]), 'a text link only');
 });
 
-test('homepage hero: the name is sized from its own column on desktop, and the phone layout is untouched', () => {
+test('restored design: the original palette, type, header, receipts and marks; the homepage introduction is text', () => {
   const css = read('src/styles/global.css');
-  assert.match(css, /@media \(min-width:901px\)\{\s*\.k-hero-id\{container-type:inline-size\}\s*\.k-hero h1\{font-size:clamp\(4\.4rem,11\.6vw,10\.4rem\)\}\s*@supports \(font-size:1cqi\)\{\.k-hero h1\{font-size:clamp\(4\.4rem,min\(11\.6vw,25\.4cqi\),12rem\)\}\}/);
-  assert.match(css, /\.k-hero h1\{font-size:18\.6vw;white-space:normal;line-height:\.84;margin-left:-\.03em\}/, 'phone rule unchanged');
-  assert.match(css, /\.k-hero h1\{font-size:10\.6vw\}/, 'tablet rule unchanged');
-  assert.ok(!/\.k-hero[^{]*\{[^}]*overflow:hidden/.test(css), 'nothing is hidden to make it fit');
-  const homepage = read('src/pages/index.astro');
-  for (const t of ['AI creator and builder', '<h1>Ken Ashe</h1>', 'Making sense of AI.', 'Making things with it.', 'Occasionally getting carried away.']) assert.ok(homepage.includes(t), t);
+  for (const t of ['--bg: #16130e;', '--surface: #201b13;', '--border: #322a1e;', '--fg: #f3eee3;', '--muted: #a89f8c;', '--accent: #ffb300;', '--accent-2: #c8ff4d;'])
+    assert.ok(css.includes(t), `original token ${t}`);
+  for (const f of ['bricolage-grotesque/wght.css', 'hanken-grotesk/wght.css', 'jetbrains-mono/wght.css']) assert.ok(css.includes(f), f);
+  assert.ok(!/--mint|--ink|k-hero|k-on-ink/.test(css), 'no redesign palette or hero rules remain');
+  const header = read('src/components/Header.astro');
+  assert.ok(header.includes("<span class=\"name\">ken ashe</span>") && header.includes('NAV.map'), 'the { ken ashe } wordmark, with the navigation from consts.ts');
+  const home = read('src/pages/index.astro');
+  const intro = home.slice(home.indexOf('<header class="hero">'), home.indexOf('</header>'));
+  assert.ok(!/<Image|<img|<Pic/.test(intro), 'the introduction is text, as in the original');
+  assert.ok(home.includes('loading="lazy"') && home.includes('class="bring-portrait"'), 'the portrait is the original small one, further down');
+  for (const f of ['src/pages/building.astro', 'src/pages/writing/index.astro', 'src/pages/videos.astro', 'src/pages/about.astro'])
+    assert.match(read(f), /<p class="page-mark" aria-hidden="true">\/\/ [a-z]+<\/p>/, f);
+  for (const t of ['From the digest', 'getCollection', 'What I bring', 'Founders and operators']) assert.ok(!home.includes(t), `not restored: ${t}`);
 });
