@@ -40,6 +40,31 @@ Notable routes:
 | `/llms.txt`, `/llms-full.txt` | generated | LLM-oriented site summary |
 | `/robots.txt` | generated | explicitly AI-crawler-friendly |
 
+### Projects, videos and the homepage (2026-11 redesign)
+
+One record per item, and one module that decides what the homepage shows:
+
+- `src/data/builds.ts` — projects. `title` (card title), `summary` (plain-English line used on
+  every card), optional `link` (write-up), `video` (YouTube id) and `image` (an authentic picture
+  in `src/assets/building/`). `unlisted: true` keeps a record off the site. The page heading of a
+  write-up is the title line in its own page file, deliberately separate from the card title.
+- `src/data/writing.ts` — essays (unchanged), plus optional `video`.
+- `src/data/videos.json` + `src/assets/videos/` — written only by `scripts/sync-videos.mjs`
+  ([docs/video-sync.md](docs/video-sync.md)). The build never contacts YouTube.
+- `src/data/home.ts` — optional homepage choices: `featured`, `homeProjects`, `hide`, `corrections`.
+- `src/lib/site-model.ts` — pure functions: builds the items, relates a project or essay to its
+  video, and picks the featured piece, three projects, three videos and three essays with no
+  repeats. Automatic featured piece = newest full-length video ("Latest video"); a pinned piece is
+  "Featured …". Choices that cannot be honoured are skipped with a `[site]` build-log message.
+- `src/lib/site.ts` feeds it the real records; `src/lib/images.ts` resolves pictures through
+  astro:assets; `src/components/site/*` draw the cards.
+
+Videos play in place only when chosen (`Player.astro` is a plain link to YouTube; the inline
+script in `BaseLayout.astro` upgrades it), so list pages make no request to YouTube on load.
+The picture transition is CSS cross-document view transitions: a card's picture or mint dot and
+the matching element on its page share a `view-transition-name` (`vtName()` in `site.ts`;
+`EssayFigure`, `<Mark />`, and `data-hero` on a project page's lead figure).
+
 ### Writing essays and their images
 
 Essays under `/writing/` are static pages (see AGENTS.md, human/machine split). Their
@@ -290,6 +315,13 @@ but misleading; fix or delete if you touch that area.
 Vercel builds `master` automatically. Build ~8–10 min at current post count.
 **Commits must be authored `Ken Ashe <kenashe@gmail.com>`** or Hobby skips the deploy.
 
+### Video sync
+GitHub Actions, `.github/workflows/sync-videos.yml` (template copy `pipeline/ci/sync-videos.yml`,
+same PAT rule as below). Every 30 minutes; commits as Ken Ashe only when YouTube changed
+something, which triggers the normal Vercel build. Gate: repo variable `VIDEO_SYNC_ENABLED`
+(anything but `false` = on). Problems open one `video-sync` issue. Runbook:
+[docs/video-sync.md](docs/video-sync.md).
+
 ### Pipeline
 GitHub Actions, `.github/workflows/pipeline.yml`. `pipeline/ci/pipeline.yml` is a template
 copy: a fine-grained PAT without `workflows` scope **cannot push to `.github/workflows`**,
@@ -331,6 +363,11 @@ gate thresholds and models are in `config.ts`; feeds in `sources.yaml`; pillar c
 `deepdive.json`.
 
 ## Testing
+
+`npm test` (repo root) — site rules and the video sync, no install, no network: the content
+model (`src/lib/site.test.ts`), the existing data/indexing tests, and
+`scripts/sync-videos.test.mjs`, which runs the real sync script against a local stand-in for
+YouTube. The Video sync workflow runs the sync tests before every sync.
 
 `cd pipeline && npm test` — Node's built-in runner (`node:test`), no dependencies, no
 network, no keys. Covers the pure logic: YAML/MDX escaping (both caused production

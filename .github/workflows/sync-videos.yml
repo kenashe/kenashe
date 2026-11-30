@@ -1,0 +1,140 @@
+name: Video sync
+
+# Keeps src/data/videos.json and src/assets/videos/ in step with the YouTube channel, so /videos/
+# and the homepage update by themselves. How it works, and what to do when it reports a problem:
+# docs/video-sync.md.
+#
+# NOTE: mirrored at pipeline/ci/sync-videos.yml. A fine-grained PAT without `workflows` scope cannot
+# push to .github/workflows, so agents edit that copy and a human copies it across. If the two
+# differ, .github/workflows is the one that runs.
+#
+# Switch it off without a code change: repository variable VIDEO_SYNC_ENABLED=false
+# (Settings > Secrets and variables > Actions > Variables). The site keeps working from the
+# committed archive.
+#
+# Optional secret YOUTUBE_API_KEY (a YouTube Data API v3 key). Without it the sync uses YouTube's
+# public feeds, which is enough for normal use; see docs/video-sync.md for what the key adds.
+
+on:
+  schedule:
+    - cron: "7,37 * * * *" # every 30 minutes (off the hour, when GitHub's scheduler is less busy)
+    - cron: "52 9 * * *"   # once a day: also re-check the pictures of videos the feeds no longer list
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Also re-check thumbnails of older videos"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Report only; commit nothing"
+        type: boolean
+        default: false
+      allow_mass_removal:
+        description: "I really did remove many videos: allow the removal the sync is holding back"
+        type: boolean
+        default: false
+  # On a pull request that touches the sync, run its tests and a dry run against YouTube. Nothing is committed.
+  pull_request:
+    paths:
+      - "scripts/sync-videos.mjs"
+      - "scripts/sync-videos.test.mjs"
+      - "scripts/fixtures/**"
+      - ".github/workflows/sync-videos.yml"
+
+permissions:
+  contents: write # commits the archive and thumbnails when something changed
+  issues: write   # opens (and later closes) one issue when the sync keeps failing
+
+concurrency:
+  group: video-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ vars.VIDEO_SYNC_ENABLED != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10 # a hung step must not burn the 6-hour default
+    steps:
+      # SPARSE checkout on purpose: the repository is large, and this job needs only the script, the
+      # archive and the thumbnails.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            src/data
+            src/assets/videos
+          sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # The script has no dependencies, so there is nothing to install.
+      - name: Test the sync script
+        run: node --test scripts/sync-videos.test.mjs
+
+      - name: Sync
+        id: sync
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          DRY: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
+          ALL: ${{ github.event.schedule == '52 9 * * *' || inputs.all == true }}
+          MASS: ${{ inputs.allow_mass_removal == true }}
+        run: |
+          ARGS=""
+          if [ "$ALL" = "true" ]; then ARGS="$ARGS --all"; fi
+          if [ "$DRY" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          if [ "$MASS" = "true" ]; then ARGS="$ARGS --allow-mass-removal"; fi
+          node scripts/sync-videos.mjs $ARGS
+
+      # Commit as Ken Ashe (author AND committer): Vercel Hobby silently skips deploys for commits by
+      # anyone who is not a project collaborator (DECISIONS.md D3). The push to master starts the
+      # normal Vercel build; a run with nothing new commits nothing and builds nothing.
+      - name: Commit what changed
+        if: ${{ steps.sync.outputs.changed == 'true' && github.event_name != 'pull_request' && inputs.dry_run != true }}
+        env:
+          WHAT: ${{ steps.sync.outputs.what }}
+        run: |
+          git add src/data/videos.json src/assets/videos
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git -c user.name="Ken Ashe" -c user.email="kenashe@gmail.com" commit -m "videos: $WHAT"
+          git push || { git pull --rebase && git push; }
+
+      # A problem that lasts is made visible: one open issue, labelled video-sync, updated at most
+      # every six hours, and closed again by the first clean run.
+      - name: Report a problem
+        if: ${{ steps.sync.outputs.outcome != 'ok' && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.sync.outputs.outcome }}
+          PROBLEM: ${{ steps.sync.outputs.problem }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create video-sync --repo "$GITHUB_REPOSITORY" --color 62E4D0 --description "Raised by the video sync workflow" 2>/dev/null || true
+          BODY="The video sync finished as **$OUTCOME**. $PROBLEM
+
+          Run: $RUN_URL
+
+          The site is unaffected: it keeps showing the videos already in the archive. What each outcome means and what to do: docs/video-sync.md."
+          NUMBER=$(gh issue list --repo "$GITHUB_REPOSITORY" --label video-sync --state open --json number --jq '.[0].number')
+          if [ -z "$NUMBER" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "Video sync needs a look" --label video-sync --body "$BODY"
+          else
+            LAST=$(gh issue view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json updatedAt --jq '.updatedAt')
+            if [ $(( $(date -u +%s) - $(date -u -d "$LAST" +%s) )) -gt 21600 ]; then gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "$BODY"; fi
+          fi
+
+      - name: Close the problem report once the sync is healthy again
+        if: ${{ steps.sync.outputs.outcome == 'ok' && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NUMBER=$(gh issue list --repo "$GITHUB_REPOSITORY" --label video-sync --state open --json number --jq '.[0].number' 2>/dev/null || true)
+          if [ -n "$NUMBER" ]; then gh issue close "$NUMBER" --repo "$GITHUB_REPOSITORY" --comment "The video sync ran cleanly again. Closing."; fi
+
+      # A run that could reach none of its sources is shown as failed in the Actions tab (GitHub also
+      # emails the workflow's owner). Partial problems stay green and are reported by the issue above.
+      - name: Mark the run failed when nothing could be reached
+        if: ${{ steps.sync.outputs.outcome == 'failed' }}
+        run: |
+          echo "::error::Video sync could not reach YouTube. The site is unaffected; see the run summary."
+          exit 1

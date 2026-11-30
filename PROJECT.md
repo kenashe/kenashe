@@ -85,7 +85,10 @@ The site auto-deploys from `master` via Vercel's GitHub integration — no deplo
 src/                     Astro site
   pages/                 routes (blog, topics hubs, building, llms.txt, robots.txt)
   layouts/BlogPost.astro post layout + Article/Person/WebSite JSON-LD
-  data/                  topics (hubs), schema.ts (canonical entities), related.json
+  data/                  builds.ts (projects), writing.ts (essays), videos.json (synced),
+                         home.ts (homepage choices), topics, schema.ts (canonical entities)
+  lib/                   site-model.ts (what the homepage shows, tested), site.ts, images.ts
+  components/site/       cards, player and follow row of the 2026-11 creator-site design
   content/blog/          544 published posts (.mdx, pipeline-generated)
 pipeline/
   src/                   the job (see ARCHITECTURE.md for the stage map)
@@ -94,7 +97,8 @@ pipeline/
   db/schema.sql          Postgres + pgvector schema
   test/                  unit tests
 measurement/             monthly answer-engine visibility check (frozen queries + results)
-.github/workflows/       the daily job
+scripts/sync-videos.mjs  YouTube → src/data/videos.json + src/assets/videos/ (docs/video-sync.md)
+.github/workflows/       the daily job, the monthly visibility check, the 30-minute video sync
 ```
 
 ## Where knowledge lives
@@ -106,3 +110,5 @@ measurement/             monthly answer-engine visibility check (frozen queries 
 | Why is it built this way? What broke before? | [DECISIONS.md](DECISIONS.md) |
 | What feeds it, and what are their quirks? | [DATA_SOURCES.md](DATA_SOURCES.md) |
 | I'm an AI agent picking this up | [AGENTS.md](AGENTS.md) |
+| How do videos get onto the site? | [docs/video-sync.md](docs/video-sync.md) |
+| What did the 2026-11 redesign change, and how do I roll it back? | [docs/redesign-2026-11.md](docs/redesign-2026-11.md) |

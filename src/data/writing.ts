@@ -30,11 +30,15 @@ export interface Essay {
   dek: string;
   authorship?: string;
   image?: EssayImage; // omit only when the essay genuinely has no suitable image (listed text-only)
+  // The YouTube id of the video this essay goes with, when there is one. The video's card then
+  // links to the essay ("Read the write-up").
+  video?: string;
 }
 
 export const essays: Essay[] = [
   {
     slug: '4-tips-for-making-ai-videos-that-feel-like-films',
+    video: '3MOFBulJd_s',
     title: '4 Tips for Making AI Videos That Feel Like Films',
     date: 'November 20, 2026',
     published: '2026-11-20',
@@ -48,6 +52,7 @@ export const essays: Essay[] = [
   },
   {
     slug: 'bambu-lab-burr-puzzle-solution',
+    video: 'Sft8JZ_afb4',
     title: 'How to Solve the Bambu Lab Burr Puzzle (Step-by-Step Assembly Guide)',
     date: 'November 6, 2026',
     published: '2026-11-06',
@@ -64,6 +69,7 @@ export const essays: Essay[] = [
   },
   {
     slug: 'ashe-family-coat-of-arms',
+    video: 'NlbBuqLaofQ',
     title: 'The Ashe Family Coat of Arms: A Cockatrice and a Guinness Connection',
     date: 'April 6, 2016 · Updated October 13, 2026',
     published: '2016-04-06', // first published on kennethashe.com; refreshed and republished here
@@ -91,6 +97,7 @@ export const essays: Essay[] = [
   },
   {
     slug: 'ai-editor-trusted-least',
+    video: 'iEjd1OvHLS0',
     title: 'I Used AI to Make My First Video. The AI Editor Was the Part I Trusted Least.',
     date: 'September 25, 2026',
     published: '2026-09-25',

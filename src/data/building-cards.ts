@@ -4,36 +4,18 @@ import { projects, type Project } from './builds';
 // case study; the simplified Building page has one category, no case studies).
 const autonomousBlog: Project = {
   title: 'Autonomous AI blog',
-  status: 'LIVE',
-  dek: "Scans the day's AI sources, clusters them into distinct stories, and publishes only the drafts that clear an editorial quality gate, without manual approval.",
+  status: 'SHIPPED',
+  dek: "Scanned the day's AI sources, clustered them into distinct stories, and published only the drafts that cleared an editorial quality gate, without manual approval. Publishing is currently paused.",
+  summary: "An experiment in automated publishing: a system that read the day’s AI news, wrote articles and published only the ones that passed a quality check. It published about 1,400 articles. Publishing is currently paused.",
   stack: ['GitHub Actions', 'n8n', 'Claude Opus 4.8', 'GPT-5.5', 'Gemini 3.1 Pro', 'pgvector'],
   shippedAt: 'Jun 2026',
-  metric: 'runs daily',
+  metric: 'publishing paused',
   link: '/building/autonomous-ai-blog/',
+  video: 'DcXaGn-NsgY',
 };
 
-// The curated builds surfaced as cards (matches the prior Projects card set).
-const CURATED = [
-  'ZeroHuman',
-  'Returning Your Things',
-  'AI agent economy on Ethereum',
-  'AI explainer producer',
-  'Autonomous SEO agent',
-  'X article toolkit',
-  'AI UGC video lab',
-  'Media pitch triage',
-  'Rebuilding the image pipeline',
-  'VetStack',
-  'AI werewolf / social deduction lab',
-  'Geo-targeted affiliate site',
-  'kenashe.ai',
-  'Daily email to myself',
-  'Agent-driven site design and deployment',
-  'Sir Pitches-a-lot',
-  'Six-agent email response team',
-  'Personal assistant chatbot',
-];
-
+// Every project in builds.ts is a card unless it is marked `unlisted`. Adding a record there is the
+// only step needed to list a new project.
 // Order by build date, newest first. A build's date is its ship date (LIVE) or
 // the leading footer date (SHIPPED), parsed to a year*12+month ordinal so
 // "Jun 2026" and "June 2026" compare equal.
@@ -49,9 +31,7 @@ const ordinal = (p: Project): number => {
 // newest first. Shared by /building/ (full list) and the homepage (latest 3).
 export const buildingCards: Project[] = [
   autonomousBlog,
-  ...CURATED.map((t) => projects.find((p) => p.title === t)).filter(
-    (p): p is Project => p !== undefined,
-  ),
+  ...projects.filter((p) => !p.unlisted),
 ].sort((a, b) => ordinal(b) - ordinal(a));
 
 // --- Homepage continuation helpers -------------------------------------------------

@@ -442,3 +442,51 @@ changing the stored standard.
 and the dead `MODELS.image` config. The public Building page stack for the autonomous blog now
 names the image model correctly (it still said `gpt-image-1`).
 
+## <a id="d21"></a>D21 — The creator-site redesign changes the frame, not the addresses or the Digest
+
+**Context (2026-11-29).** After five design rounds Ken approved a personality-led creator site:
+his name as the identity, navigation Projects / Videos / Writing / About, a graphite introduction
+with a mint accent, light reading surfaces. Search visibility had recently fallen, so the
+migration had to be provably neutral for everything already indexed.
+
+**Decision.**
+- No address moves. `/building/` keeps its path and is only *labelled* Projects. No redirect was
+  added or removed; `vercel.json` is byte-identical.
+- The Digest is untouched: articles, tag pages, topic hubs, their titles, descriptions,
+  canonicals, robots directives, structured data and sitemap membership are identical before and
+  after (compared page by page; record in `docs/redesign-2026-11.md`). Publishing stays paused.
+- Digest, Digest topics and Newsroom move from the header to the footer, which is on every page,
+  so each keeps a sitewide link and its click depth from the homepage. The homepage no longer
+  lists the three latest Digest articles (they go from depth 1 to depth 2).
+- The palette changed by re-pointing the existing design tokens, so existing page bodies were
+  re-themed without being rewritten. Project and essay bodies, headings and structured data stay
+  with their pages.
+- Identity (`personKenAshe`, `SITE_TITLE`, `SITE_DESCRIPTION`) is deliberately unchanged: it is
+  mirrored on other sites (D9) and will change in one coordinated pass.
+- `src/content.config.ts` and `astro.config.mjs` are untouched (D15).
+
+**Rollback.** Revert the merge commit (one PR), or use Vercel's Instant Rollback to the previous
+production deployment while deciding. Nothing in the redesign migrates data.
+
+## <a id="d22"></a>D22 — Videos come from a committed archive, synced by a keyless script
+
+**Context (2026-11-29).** Ken publishes long videos and frequent Shorts and wants them on the
+site with no manual step, including renames, new thumbnails, deletions and privatised videos.
+
+**Decision.**
+- `scripts/sync-videos.mjs` maintains `src/data/videos.json` and `src/assets/videos/`; the site
+  builds from those files and never calls YouTube. A sync outage cannot break or empty the site.
+- Keyless by default (channel feed + YouTube's own full-length and Shorts playlist feeds + oEmbed
+  for availability). An API key is optional and only widens coverage. No paid service.
+- Removal needs two separate confirmations and is refused when implausibly many videos vanish at
+  once (D12: log the inputs to silent decisions). Removed records are marked, not erased.
+- The workflow commits as Ken Ashe (D3) and only when something changed, so there is no rebuild
+  every 30 minutes. Failures surface as a red run and one `video-sync` issue.
+- Thumbnails are stored as YouTube serves them (JPEG, ~100–250 KB each, about 3 MB for 16
+  videos); astro:assets makes the served sizes. This adds a few transforms per new video and does
+  not touch the content-layer cache (D15).
+
+**Not chosen.** Fetching at build time (a YouTube hiccup would fail or empty a deploy); a
+client-side embed of the channel (nothing for crawlers, requests to YouTube on every visit); the
+Data API as a requirement (a credential to rotate for no gain at this channel size).
+

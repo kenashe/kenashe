@@ -1,0 +1,354 @@
+#!/usr/bin/env node
+// Video sync: the only code that talks to YouTube. No dependencies. Safe to run any time, any number
+// of times. The site never talks to YouTube at build time: it reads the archive this script maintains
+// (src/data/videos.json) and the thumbnails beside it (src/assets/videos/), both committed to the repo.
+// If YouTube, this script or the workflow that runs it is down, the site keeps building from the archive.
+//
+//   node scripts/sync-videos.mjs             ordinary run (every 30 minutes in .github/workflows/sync-videos.yml)
+//   node scripts/sync-videos.mjs --all       also re-check the pictures of videos YouTube's feeds no longer list
+//   node scripts/sync-videos.mjs --dry-run   report what would change, write nothing
+//
+// WHAT IT DOES
+//   1. Lists the channel's public uploads from three keyless YouTube feeds: the channel feed, the
+//      full-length playlist (UULF…) and the Shorts playlist (UUSH…). Which playlist a video is in decides
+//      whether it is a Short. Each feed lists the latest 15, so up to 30 uploads are covered per run.
+//      With YOUTUBE_API_KEY set, the same two playlists are read in full through the YouTube Data API
+//      instead (about 6 quota units a run, roughly 300 of the 10,000 daily units at 48 runs a day),
+//      which also covers older videos' titles and descriptions and reports privacy exactly.
+//   2. Adds new videos, and updates the title, description and Short/full-length type of known ones.
+//      Records are keyed by video id, so a video can never be listed twice.
+//   3. Checks every archived video that no listing mentioned: is it still public? A video is taken off
+//      the site only after YouTube has said "not available" on two separate runs. A timeout, a 5xx, a
+//      rate limit or a missing feed is never read as "gone". If an implausible share of the archive
+//      looks gone at once, nothing is removed and the run reports that it needs a look.
+//      A removed video is marked, not erased: if it becomes public again it comes back by itself.
+//   4. Refreshes thumbnails by fingerprint, validates every download, keeps the last good picture on
+//      any failure, and fetches a portrait picture for each Short.
+//   5. Writes the archive only when something changed, prints a JSON summary, and reports to GitHub
+//      Actions (outputs + step summary) so the workflow commits, and raises an issue, only when needed.
+//
+// It always exits 0 unless the archive itself is unreadable: a failed sync must never fail a build.
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, renameSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
+const flag = (k) => process.argv.includes(`--${k}`);
+
+const CHANNEL = process.env.YOUTUBE_CHANNEL_ID || 'UCD74fTmfkcY7J-0RMYyRIbw';
+const KEY = process.env.YOUTUBE_API_KEY || '';
+const YT = arg('youtube', 'https://www.youtube.com');            // feeds, oEmbed, /shorts/ probe
+const THUMB_HOST = arg('thumb-host', 'https://i.ytimg.com');
+const API = arg('api', 'https://www.googleapis.com/youtube/v3');
+const ARCHIVE = arg('archive', join(ROOT, 'src/data/videos.json'));
+const THUMBS = arg('thumbs', join(ROOT, 'src/assets/videos'));
+const TIMEOUT = Number(arg('timeout', 15000));
+const REMOVE_AFTER = Number(arg('remove-after', 2));             // separate runs that must agree a video is gone
+const CONFIRM_GAP_MS = Number(arg('confirm-gap', 10 * 60 * 1000)); // and how far apart they must be
+const MAX_CHECKS = Number(arg('max-checks', 60));                 // availability checks per run (oldest first)
+const ALL = flag('all'); const DRY = flag('dry-run'); const ALLOW_MASS = flag('allow-mass-removal');
+const NOW = () => new Date(arg('now', new Date().toISOString())); // --now is for tests
+
+const log = (...a) => console.log('[videos]', ...a);
+const unesc = (s = '') => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+const tag = (s, t) => s.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1];
+const validId = (id) => /^[A-Za-z0-9_-]{11}$/.test(id || '');
+// The line shown on the site: the first line of the description long enough to be a sentence.
+export const summaryOf = (desc = '') => desc.split('\n').map((l) => l.trim()).find((l) => l.length > 30 && !/^https?:\/\//.test(l)) ?? '';
+
+async function get(url, { json = false } = {}) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT), redirect: 'manual', headers: { 'user-agent': 'kenashe.ai video sync' } });
+  return { status: r.status, body: r.ok ? (json ? await r.json() : await r.text()) : null };
+}
+
+// ---------------------------------------------------------------- listing: keyless feeds
+export function parseFeed(xml) {
+  if (!/<feed[\s>]/.test(xml)) throw new Error('not an Atom feed');
+  return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => {
+    const videoId = tag(e, 'yt:videoId'); if (!validId(videoId)) return null;
+    const href = e.match(/<link rel="alternate" href="([^"]+)"/)?.[1] || '';
+    const description = unesc(tag(e, 'media:description') || '');
+    return { videoId, title: unesc(tag(e, 'title') || '').trim(), published: tag(e, 'published') || null, description, hint: href.includes('/shorts/') ? 'short' : null };
+  }).filter(Boolean);
+}
+async function feed(name, query) {
+  try {
+    const r = await get(`${YT}/feeds/videos.xml?${query}`);
+    if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
+    return { name, ok: true, entries: parseFeed(r.body) };
+  } catch (e) { return { name, ok: false, error: e.name === 'TimeoutError' ? 'timed out' : e.message }; }
+}
+
+// ---------------------------------------------------------------- listing: YouTube Data API (optional)
+async function apiPlaylist(playlistId) {
+  const ids = []; let page = '';
+  for (let i = 0; i < 40; i++) { // 40 pages of 50 = 2,000 videos per playlist
+    const r = await get(`${API}/playlistItems?part=contentDetails&maxResults=50&playlistId=${playlistId}${page ? `&pageToken=${page}` : ''}&key=${KEY}`, { json: true });
+    if (r.status === 404) return ids; // the channel has no videos of this type yet
+    if (r.status !== 200) throw new Error(`playlistItems HTTP ${r.status}`);
+    ids.push(...(r.body.items || []).map((x) => x.contentDetails?.videoId).filter(validId));
+    page = r.body.nextPageToken; if (!page) break;
+  }
+  return ids;
+}
+async function apiVideos(ids) {
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 50) {
+    const r = await get(`${API}/videos?part=snippet,status&maxResults=50&id=${ids.slice(i, i + 50).join(',')}&key=${KEY}`, { json: true });
+    if (r.status !== 200) throw new Error(`videos HTTP ${r.status}`);
+    for (const v of r.body.items || []) out.set(v.id, { videoId: v.id, title: (v.snippet?.title || '').trim(), published: v.snippet?.publishedAt || null, description: v.snippet?.description || '', privacy: v.status?.privacyStatus || 'public' });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- is one video still public? (keyless)
+// oEmbed answers 200 for a public (or unlisted) video, 401/403 for a private one and 400/404 for a
+// deleted or unknown one. Anything else means "could not tell", which changes nothing.
+async function availability(videoId) {
+  try {
+    const r = await get(`${YT}/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`);
+    if (r.status === 200) return { state: 'public' };
+    if (r.status === 401 || r.status === 403) return { state: 'gone', reason: 'private (or embedding switched off)' };
+    if (r.status === 400 || r.status === 404) return { state: 'gone', reason: 'deleted or not found' };
+    return { state: 'unknown', reason: `HTTP ${r.status}` };
+  } catch (e) { return { state: 'unknown', reason: e.name === 'TimeoutError' ? 'timed out' : 'unreachable' }; }
+}
+// A Short answers 200 at /shorts/<id>; a full-length video redirects to /watch. Used only when no playlist said.
+async function probeKind(videoId) {
+  try { const r = await get(`${YT}/shorts/${videoId}`); return r.status === 200 ? 'short' : r.status >= 300 && r.status < 400 ? 'video' : null; } catch { return null; }
+}
+
+// ---------------------------------------------------------------- thumbnails
+const SIZES = ['maxresdefault', 'sddefault', 'hqdefault']; // best first
+const PORTRAIT = ['oar2', 'oar1', 'oar3'];                  // portrait frames YouTube keeps for Shorts
+const rank = (q) => (SIZES.includes(q) ? SIZES.length - SIZES.indexOf(q) : 0);
+const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+
+// A download counts as a picture only if it is a complete image file with real dimensions.
+export function imageInfo(buf) {
+  if (!buf || buf.length < 2500) return null; // YouTube serves a tiny grey placeholder for missing sizes
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) { // JPEG: must end with the end-of-image marker
+    let end = buf.length - 1; while (end > 2 && buf[end] === 0) end--;
+    if (buf[end - 1] !== 0xff || buf[end] !== 0xd9) return null;
+    for (let i = 2; i + 9 < buf.length;) {
+      if (buf[i] !== 0xff) return null;
+      const m = buf[i + 1]; const len = buf.readUInt16BE(i + 2);
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { type: 'jpg', height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+      if (m === 0xda || len < 2) return null;
+      i += 2 + len;
+    }
+    return null;
+  }
+  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') { // WebP: declared length must match
+    if (buf.readUInt32LE(4) + 8 !== buf.length) return null;
+    const c = buf.toString('latin1', 12, 16);
+    if (c === 'VP8X') return { type: 'webp', width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+    if (c === 'VP8 ') return { type: 'webp', width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+    if (c === 'VP8L') { const b = buf.readUInt32LE(21); return { type: 'webp', width: 1 + (b & 0x3fff), height: 1 + ((b >> 14) & 0x3fff) }; }
+    return null;
+  }
+  if (buf.readUInt32BE(0) === 0x89504e47 && buf.toString('latin1', buf.length - 8, buf.length - 4) === 'IEND') return { type: 'png', width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  return null;
+}
+const landscape = (buf) => { const i = imageInfo(buf); return i && i.type === 'jpg' && i.width >= 320 && i.height >= 180 ? i : null; };
+const portrait = (buf) => { const i = imageInfo(buf); return i && i.type === 'jpg' && i.height > i.width && i.width >= 360 ? i : null; };
+
+// Download the best available size. Returns { buf, size, hash, width, height }, or { kept: reason } when the current picture should stay.
+async function download(videoId, sizes, check, currentSize) {
+  let unsure = null; // a better size failed for a reason that may be temporary
+  for (const q of sizes) {
+    let r;
+    try { r = await fetch(`${THUMB_HOST}/vi/${videoId}/${q}.jpg`, { signal: AbortSignal.timeout(TIMEOUT) }); } catch (e) { unsure ??= `${q}: ${e.name === 'TimeoutError' ? 'timed out' : 'unreachable'}`; continue; }
+    if (r.status === 404) continue; // this size does not exist for this video
+    if (!r.ok) { unsure ??= `${q}: HTTP ${r.status}`; continue; }
+    const buf = Buffer.from(await r.arrayBuffer());
+    const info = check(buf);
+    if (!info) { if (buf.length >= 2500) unsure ??= `${q}: not a valid image`; continue; }
+    if (unsure && currentSize && rank(q) < rank(currentSize)) return { kept: `${unsure}; not replacing a ${currentSize} picture with a smaller one` };
+    return { buf, size: q, hash: sha(buf), width: info.width, height: info.height };
+  }
+  return { kept: unsure || 'none available' };
+}
+function store(name, buf) {
+  const tmp = join(THUMBS, `.${name}.tmp`);
+  writeFileSync(tmp, buf); renameSync(tmp, join(THUMBS, name)); // written whole, then swapped in
+}
+
+// ================================================================= run
+async function main() {
+  let archive;
+  try { archive = existsSync(ARCHIVE) ? JSON.parse(readFileSync(ARCHIVE, 'utf8')) : []; if (!Array.isArray(archive)) throw new Error('not a list'); }
+  catch (e) { log(`The archive ${ARCHIVE} cannot be read (${e.message}). Nothing was changed.`); process.exit(2); }
+
+  const before = JSON.stringify(archive);
+  const byId = new Map();
+  const s = { outcome: 'ok', sources: {}, listed: 0, added: [], updated: [], retyped: [], unavailable: [], removed: [], restored: [], thumbnails: [], thumbnailsChanged: [], thumbnailsKept: [], thumbnailsPending: [], portraits: [], checkedAvailability: 0, checkedThumbnails: 0, duplicatesDropped: 0, notes: [], total: 0, public: 0, changed: false };
+  for (const v of archive) { if (!validId(v.videoId) || byId.has(v.videoId)) { s.duplicatesDropped++; continue; } byId.set(v.videoId, v); }
+  const now = NOW(); const iso = now.toISOString();
+
+  // ---- 1. list
+  const rest = CHANNEL.slice(2);
+  const listed = new Map(); // videoId -> { title, published, description, kind? }
+  let authoritative = false; // true when the API listed the channel's public videos in full
+  const apiPrivacy = new Map();
+  if (KEY) {
+    try {
+      const [long, shorts] = [await apiPlaylist(`UULF${rest}`), await apiPlaylist(`UUSH${rest}`)];
+      const known = [...byId.keys()].filter((id) => !long.includes(id) && !shorts.includes(id));
+      const details = await apiVideos([...new Set([...long, ...shorts, ...known])]);
+      for (const id of [...long, ...shorts]) { const d = details.get(id); if (d && d.privacy === 'public') listed.set(id, { ...d, kind: shorts.includes(id) ? 'short' : 'video' }); }
+      for (const id of known) apiPrivacy.set(id, details.get(id)?.privacy || 'missing');
+      for (const id of [...long, ...shorts]) if (!listed.has(id)) apiPrivacy.set(id, details.get(id)?.privacy || 'missing');
+      authoritative = true; s.sources.api = `ok (${long.length} full-length, ${shorts.length} Shorts)`;
+    } catch (e) { s.sources.api = `unavailable (${e.name === 'TimeoutError' ? 'timed out' : e.message})`; }
+  }
+  if (!authoritative) {
+    const feeds = await Promise.all([feed('channel', `channel_id=${CHANNEL}`), feed('full-length', `playlist_id=UULF${rest}`), feed('shorts', `playlist_id=UUSH${rest}`)]);
+    for (const f of feeds) {
+      s.sources[f.name] = f.ok ? `ok (${f.entries.length})` : `unavailable (${f.error})`;
+      if (!f.ok) continue;
+      for (const e of f.entries) {
+        const kind = f.name === 'shorts' ? 'short' : f.name === 'full-length' ? 'video' : e.hint || undefined;
+        const old = listed.get(e.videoId);
+        listed.set(e.videoId, { ...old, ...e, kind: (f.name !== 'channel' ? kind : old?.kind) ?? kind });
+      }
+    }
+    if (feeds.every((f) => !f.ok)) s.outcome = 'failed';
+    else if (feeds.some((f) => !f.ok) || KEY) s.outcome = 'degraded'; // a missing feed, or the API key was set and the API did not answer
+  }
+  s.listed = listed.size;
+
+  // ---- 2. merge (new videos, changed details)
+  for (const [id, e] of listed) {
+    const old = byId.get(id);
+    let kind = e.kind;
+    if (!kind && (!old || !old.kindKnown)) kind = (await probeKind(id)) || undefined;
+    const next = { title: e.title, summary: summaryOf(e.description), published: e.published };
+    if (!old) {
+      byId.set(id, { videoId: id, ...next, kind: kind || 'video', kindKnown: Boolean(kind), url: `https://www.youtube.com/${kind === 'short' ? 'shorts/' : 'watch?v='}${id}`, status: 'public', firstSeen: iso });
+      s.added.push(id); continue;
+    }
+    if (old.status === 'removed') { old.status = 'public'; delete old.removedAt; delete old.removedReason; old.restoredAt = iso; s.restored.push(id); }
+    if (old.unavailable) delete old.unavailable;
+    const fields = Object.keys(next).filter((k) => next[k] != null && next[k] !== '' && old[k] !== next[k] && !(k === 'published' && old.published && Date.parse(old.published) === Date.parse(next.published)));
+    if (fields.length) { for (const k of fields) old[k] = next[k]; old.updated = iso; s.updated.push(`${id} (${fields.join(', ')})`); }
+    if (kind && (old.kind !== kind || !old.kindKnown)) {
+      if (old.kind !== kind) { s.retyped.push(`${id} (${old.kind} → ${kind})`); old.kind = kind; old.url = `https://www.youtube.com/${kind === 'short' ? 'shorts/' : 'watch?v='}${id}`; }
+      old.kindKnown = true;
+    }
+  }
+
+  // ---- 3. availability of everything no listing mentioned
+  if (s.outcome !== 'failed') {
+    const pending = [...byId.values()].filter((v) => !listed.has(v.videoId)).sort((a, b) => (a.checkedAt || '') < (b.checkedAt || '') ? -1 : 1).slice(0, MAX_CHECKS);
+    const toRemove = [];
+    for (const v of pending) {
+      let a;
+      if (authoritative) { // the API answered for every archived video in one call
+        const p = apiPrivacy.get(v.videoId);
+        a = p === 'public' ? { state: 'public' } : p === 'unlisted' || p === 'private' ? { state: 'gone', reason: `${p} on YouTube` } : { state: 'gone', reason: 'deleted or not found' };
+      }
+      else a = await availability(v.videoId);
+      s.checkedAvailability++;
+      if (a.state === 'unknown') { s.notes.push(`${v.videoId}: could not check (${a.reason}); left as it is`); continue; }
+      v.checkedAt = iso;
+      if (a.state === 'public') {
+        if (v.unavailable) delete v.unavailable;
+        // An unlisted video still answers "available" to the keyless check, so that answer cannot undo
+        // a removal the API made for being unlisted. It returns when a listing shows it as public again.
+        const unlisted = !authoritative && /^unlisted/.test(v.removedReason || '');
+        if (v.status === 'removed' && !unlisted) { v.status = 'public'; delete v.removedAt; delete v.removedReason; v.restoredAt = iso; s.restored.push(v.videoId); }
+        continue;
+      }
+      if (v.status === 'removed') continue; // already off the site
+      const u = v.unavailable;
+      if (!u) { v.unavailable = { since: iso, checks: 1, reason: a.reason }; s.unavailable.push(`${v.videoId} (${a.reason}; first report, not removed yet)`); continue; }
+      if (now - new Date(u.last || u.since) < CONFIRM_GAP_MS) continue; // too soon to count as a separate confirmation
+      u.checks++; u.last = iso; u.reason = a.reason;
+      if (u.checks >= REMOVE_AFTER) toRemove.push(v); else s.unavailable.push(`${v.videoId} (${a.reason}; report ${u.checks} of ${REMOVE_AFTER})`);
+    }
+    // An implausible number of removals at once looks like an outage or a blocked request, not like Ken deleting videos.
+    const publicCount = [...byId.values()].filter((v) => v.status !== 'removed').length;
+    const limit = Math.max(2, Math.floor(publicCount * 0.3));
+    if (toRemove.length > limit && !ALLOW_MASS) {
+      for (const v of toRemove) v.unavailable.checks = REMOVE_AFTER - 1; // stay one confirmation short
+      s.outcome = 'attention';
+      s.notes.push(`${toRemove.length} of ${publicCount} videos looked unavailable at once. Nothing was removed. If this is real, run with --allow-mass-removal.`);
+    } else {
+      for (const v of toRemove) {
+        v.status = 'removed'; v.removedAt = iso; v.removedReason = v.unavailable.reason; delete v.unavailable;
+        s.removed.push(`${v.videoId} (${v.removedReason})`);
+      }
+    }
+  }
+
+  // ---- 4. thumbnails (public videos only)
+  if (!DRY) mkdirSync(THUMBS, { recursive: true });
+  for (const v of byId.values()) {
+    if (v.status === 'removed') { // a removed video's pictures are not kept
+      for (const f of [v.thumb, v.portrait]) if (f && !DRY) rmSync(join(THUMBS, f), { force: true });
+      for (const k of ['thumb', 'thumbHash', 'thumbSize', 'thumbWidth', 'thumbHeight', 'portrait', 'portraitHash', 'portraitWidth', 'portraitHeight']) delete v[k];
+      continue;
+    }
+    const name = `${v.videoId}.jpg`;
+    let present = Boolean(v.thumb) && existsSync(join(THUMBS, v.thumb));
+    if (!present && existsSync(join(THUMBS, name))) { v.thumb = name; present = true; } // adopt a file that is already there
+    const fresh = listed.has(v.videoId) || ALL || !present;
+    if (fresh && s.outcome !== 'failed') {
+      s.checkedThumbnails++;
+      const got = await download(v.videoId, SIZES, landscape, v.thumbSize);
+      if (got.kept) { if (present) s.thumbnailsKept.push(`${v.videoId} (${got.kept})`); else { delete v.thumb; s.thumbnailsPending.push(v.videoId); } }
+      else if (!(present && v.thumbHash === got.hash)) {
+        const first = !present || !v.thumbHash;
+        if (!DRY) store(name, got.buf);
+        Object.assign(v, { thumb: name, thumbHash: got.hash, thumbSize: got.size, thumbWidth: got.width, thumbHeight: got.height });
+        if (!first) v.thumbUpdated = iso;
+        (first ? s.thumbnails : s.thumbnailsChanged).push(v.videoId);
+      }
+    }
+    // Shorts also get a portrait picture. Full-length videos never have one.
+    const pname = `${v.videoId}-portrait.jpg`;
+    if (v.kind !== 'short') { if (v.portrait) { if (!DRY) rmSync(join(THUMBS, v.portrait), { force: true }); for (const k of ['portrait', 'portraitHash', 'portraitWidth', 'portraitHeight']) delete v[k]; } continue; }
+    let hasP = Boolean(v.portrait) && existsSync(join(THUMBS, v.portrait));
+    if (!hasP && existsSync(join(THUMBS, pname))) { v.portrait = pname; hasP = true; }
+    if ((listed.has(v.videoId) || ALL || !hasP) && s.outcome !== 'failed') {
+      const got = await download(v.videoId, PORTRAIT, portrait, null);
+      if (got.kept) { if (!hasP) delete v.portrait; }
+      else if (!(hasP && v.portraitHash === got.hash)) {
+        if (!DRY) store(pname, got.buf);
+        Object.assign(v, { portrait: pname, portraitHash: got.hash, portraitWidth: got.width, portraitHeight: got.height });
+        s.portraits.push(v.videoId);
+      }
+    }
+  }
+
+  // ---- 5. write and report
+  const merged = [...byId.values()].sort((a, b) => (Date.parse(b.published || 0) - Date.parse(a.published || 0)) || (a.videoId < b.videoId ? -1 : 1));
+  const after = JSON.stringify(merged);
+  s.total = merged.length; s.public = merged.filter((v) => v.status !== 'removed').length;
+  // checkedAt alone is bookkeeping: it must not cause a commit and a rebuild every 30 minutes.
+  const strip = (j) => j.replace(/"checkedAt":"[^"]*",?/g, '');
+  s.changed = strip(before) !== strip(after);
+  if (s.changed && !DRY) writeFileSync(ARCHIVE, JSON.stringify(merged, null, 1) + '\n');
+  if (DRY) s.dryRun = true;
+  log(JSON.stringify(s));
+
+  const md = [`### Video sync: ${s.outcome}`, '', `| | |`, `|---|---|`,
+    ...Object.entries(s.sources).map(([k, v]) => `| Source: ${k} | ${v} |`),
+    `| Public videos on the site | ${s.public} of ${s.total} archived |`,
+    `| Added | ${s.added.join(', ') || 'none'} |`, `| Details updated | ${s.updated.join('; ') || 'none'} |`, `| Type corrected | ${s.retyped.join('; ') || 'none'} |`,
+    `| Reported unavailable | ${s.unavailable.join('; ') || 'none'} |`, `| Removed from the site | ${s.removed.join('; ') || 'none'} |`, `| Restored | ${s.restored.join(', ') || 'none'} |`,
+    `| Thumbnails new / changed / kept | ${s.thumbnails.length + s.portraits.length} / ${s.thumbnailsChanged.length} / ${s.thumbnailsKept.length} |`,
+    `| Change to commit | ${s.changed ? 'yes' : 'no'} |`, '', ...s.notes.map((n) => `- ${n}`), ''].join('\n');
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  if (process.env.GITHUB_OUTPUT) {
+    const what = [s.added.length && `${s.added.length} new`, s.updated.length && `${s.updated.length} updated`, s.removed.length && `${s.removed.length} removed`, s.restored.length && `${s.restored.length} restored`, (s.thumbnails.length + s.thumbnailsChanged.length + s.portraits.length) && 'thumbnails'].filter(Boolean).join(', ') || 'details';
+    const problem = s.outcome === 'ok' ? '' : [...Object.entries(s.sources).filter(([, v]) => /unavailable/.test(v)).map(([k, v]) => `${k}: ${v}`), ...s.notes].join(' | ').slice(0, 900);
+    appendFileSync(process.env.GITHUB_OUTPUT, `changed=${s.changed}\noutcome=${s.outcome}\nwhat=${what}\nproblem=${problem.replace(/[\r\n]+/g, ' ')}\n`);
+  }
+}
+
+// Run only when called as a script; the tests import the helpers above without starting a sync.
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
