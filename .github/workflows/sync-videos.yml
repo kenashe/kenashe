@@ -8,9 +8,15 @@ name: Video sync
 # push to .github/workflows, so agents edit that copy and a human copies it across. If the two
 # differ, .github/workflows is the one that runs.
 #
-# Switch it off without a code change: repository variable VIDEO_SYNC_ENABLED=false
-# (Settings > Secrets and variables > Actions > Variables). The site keeps working from the
-# committed archive.
+# OFF UNTIL SWITCHED ON. The sync runs only when the repository variable VIDEO_SYNC_ENABLED is
+# exactly `true` (Settings > Secrets and variables > Actions > Variables). Unset, `false` or anything
+# else means off: scheduled runs are skipped and nothing is committed. A manual run with "Report
+# only" ticked is always allowed, so the sync can be tried before it is switched on. The site keeps
+# working from the committed archive either way.
+#
+# PERMISSIONS: the `permissions:` block below is all this workflow needs. It raises this workflow's
+# own token to contents: write and issues: write and nothing else, whatever the repository-wide
+# default is, so that default can stay read-only.
 #
 # Optional secret YOUTUBE_API_KEY (a YouTube Data API v3 key). Without it the sync uses YouTube's
 # public feeds, which is enough for normal use; see docs/video-sync.md for what the key adds.
@@ -39,6 +45,7 @@ on:
       - "scripts/sync-videos.mjs"
       - "scripts/sync-videos.test.mjs"
       - "scripts/fixtures/**"
+      - "src/data/video-exclusions.json"
       - ".github/workflows/sync-videos.yml"
 
 permissions:
@@ -51,7 +58,8 @@ concurrency:
 
 jobs:
   sync:
-    if: ${{ vars.VIDEO_SYNC_ENABLED != 'false' }}
+    # Pull requests only test (dry run). Everything else needs the switch, except a manual dry run.
+    if: ${{ github.event_name == 'pull_request' || vars.VIDEO_SYNC_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.dry_run == true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10 # a hung step must not burn the 6-hour default
     steps:
@@ -96,13 +104,14 @@ jobs:
         run: |
           git add src/data/videos.json src/assets/videos
           if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          # Only the archive and the thumbnails are ever committed: never the exclusion list or code.
           git -c user.name="Ken Ashe" -c user.email="kenashe@gmail.com" commit -m "videos: $WHAT"
           git push || { git pull --rebase && git push; }
 
       # A problem that lasts is made visible: one open issue, labelled video-sync, updated at most
       # every six hours, and closed again by the first clean run.
       - name: Report a problem
-        if: ${{ steps.sync.outputs.outcome != 'ok' && github.event_name != 'pull_request' }}
+        if: ${{ steps.sync.outputs.outcome != 'ok' && github.event_name != 'pull_request' && inputs.dry_run != true }}
         env:
           GH_TOKEN: ${{ github.token }}
           OUTCOME: ${{ steps.sync.outputs.outcome }}
@@ -124,7 +133,7 @@ jobs:
           fi
 
       - name: Close the problem report once the sync is healthy again
-        if: ${{ steps.sync.outputs.outcome == 'ok' && github.event_name != 'pull_request' }}
+        if: ${{ steps.sync.outputs.outcome == 'ok' && github.event_name != 'pull_request' && inputs.dry_run != true }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -486,6 +486,18 @@ site with no manual step, including renames, new thumbnails, deletions and priva
   videos); astro:assets makes the served sizes. This adds a few transforms per new video and does
   not touch the content-layer cache (D15).
 
+**Added 2026-11-30, before launch (Ken's review).**
+- **Exclusion list.** `src/data/video-exclusions.json` names public videos Ken keeps off the site.
+  The site model enforces it at build time and the sync honours it on every run (never adds a
+  listed video; marks an archived one `excluded`), so no sync can restore an excluded video.
+- **Unclear availability keeps the video.** oEmbed's 401/403 means "private" or "public with
+  embedding off". That answer alone never removes anything: the sync asks the video's own page,
+  and if that does not answer clearly either, the video stays and the run finishes as `attention`.
+- **Off until switched on.** The workflow runs only when `VIDEO_SYNC_ENABLED` is exactly `true`,
+  so the website launch and the automation are separate steps. Roll back = switch it off first.
+- **Least privilege.** The workflow's own `permissions:` block (`contents: write`,
+  `issues: write`) is all it needs; the repository default stays read-only.
+
 **Not chosen.** Fetching at build time (a YouTube hiccup would fail or empty a deploy); a
 client-side embed of the channel (nothing for crawlers, requests to YouTube on every visit); the
 Data API as a requirement (a credential to rotate for no gain at this channel size).

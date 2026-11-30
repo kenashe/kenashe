@@ -34,7 +34,7 @@ export interface VideoRecord {
   summary?: string;
   published?: string | null;
   kind: 'video' | 'short';
-  status?: 'public' | 'removed';
+  status?: 'public' | 'removed' | 'excluded';
   thumb?: string;
   portrait?: string;
 }
@@ -95,6 +95,17 @@ export const slugOf = (p: ProjectRecord): string =>
 // is shown as plain words, and trailing #hashtags are dropped from titles.
 // Only whole emphasised phrases are unwrapped: marks inside a word (snake_case, a_handle) are left alone.
 export const plain = (t = ''): string => t.replace(/(?<![\w*_])(\*{1,2}|_{1,2})(?=\S)([^*_\n]+?)(?<=\S)\1(?![\w*_])/g, '$2');
+// The exclusion list (src/data/video-exclusions.json): one entry per public YouTube video to keep
+// off the site, as a YouTube address or a bare id, a string or { video, note }. The same rule is in
+// scripts/sync-videos.mjs (videoIdOf); a test keeps the two in step.
+export function videoIdOf(entry: unknown): string | null {
+  const o = entry as { video?: unknown; videoId?: unknown; url?: unknown } | null;
+  const raw = String((o && typeof o === 'object' ? o.video ?? o.videoId ?? o.url : entry) ?? '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+  const m = raw.match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/);
+  return m ? m[1] : null;
+}
+
 const cleanTitle = (t: string): string => plain(t.replace(/(\s+#[\w-]+)+\s*$/, '').trim());
 
 export function model(input: {
@@ -103,15 +114,22 @@ export function model(input: {
   videos: VideoRecord[];
   settings: Settings;
   defaultAuthorship?: string;
+  /** src/data/video-exclusions.json. Enforced here as well as in the sync, so an exclusion takes
+   *  effect on the next build even if the sync is switched off or has not run yet. */
+  excludedVideos?: unknown[];
 }) {
   const { settings } = input;
   const hidden = new Set(settings.hide ?? []);
   const fix = settings.corrections ?? {};
 
-  // Videos: public ones only, one record per id (the archive is already unique; this is a second guard).
+  // Videos: public ones only, never one on the exclusion list, one record per id (the archive is
+  // already unique; this is a second guard).
+  const excluded = new Set<string>();
+  const badExclusions: string[] = [];
+  for (const e of input.excludedVideos ?? []) { const id = videoIdOf(e); if (id) excluded.add(id); else badExclusions.push(JSON.stringify(e)); }
   const seen = new Set<string>();
   const videos: Video[] = input.videos
-    .filter((v) => v.status !== 'removed' && !seen.has(v.videoId) && Boolean(seen.add(v.videoId)))
+    .filter((v) => (v.status ?? 'public') === 'public' && !excluded.has(v.videoId) && !seen.has(v.videoId) && Boolean(seen.add(v.videoId)))
     .map((v): Video => {
       const c = fix[`video:${v.videoId}`] ?? {};
       const date = (v.published ?? '').slice(0, 10);
@@ -151,6 +169,7 @@ export function model(input: {
 
   // ---- homepage choices (src/data/home.ts). Every choice is checked; none can produce a broken link.
   const warnings: string[] = [];
+  for (const b of badExclusions) warnings.push(`video-exclusions.json: ${b} is not a YouTube address or video id, so it has no effect.`);
   const ok = (i: Item | undefined | null): i is Item => Boolean(i) && !hidden.has(i!.id);
   const choose = (id: string, setting: string, type?: Item['type']): Item | null => {
     const i = all.get(id);

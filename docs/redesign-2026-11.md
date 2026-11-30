@@ -25,7 +25,8 @@ Decisions behind it: [DECISIONS.md D21 and D22](../DECISIONS.md#d21). Video sync
 
 | What I do | What updates | When |
 |---|---|---|
-| Upload, rename, re-thumbnail, delete or privatise a video on YouTube | `/videos/`, the homepage, the video's project or essay link | Next sync (every 30 minutes) plus the build |
+| Upload, rename, re-thumbnail, delete or privatise a video on YouTube | `/videos/`, the homepage, the video's project or essay link | Next sync (every 30 minutes, once switched on) plus the build |
+| Add a video's address to `src/data/video-exclusions.json` | That public video stays off the whole site, and no sync brings it back | Next build |
 | Add one record to `src/data/builds.ts` | Projects page, homepage eligibility, next-project links | Next build |
 | Add a page file and `link` to that record (optional) | The card links to the write-up | Next build |
 | Add `image: { file, alt }` and a file in `src/assets/building/` (optional) | The card and homepage show the picture | Next build |
@@ -55,7 +56,9 @@ only difference was dates shown a day earlier, because this machine is not on UT
 | `noindex` pages (thin tag listings) | 522 | The same 522 |
 | Sitemap entries | 1,602 | 1,603: 1,399 Digest articles and 165 tag pages on both sides |
 | Canonical = own address | 2,124 of 2,124 | 2,125 of 2,125 |
-| `robots.txt`, both RSS feeds, `llms.txt`, `llms-full.txt`, sitemap index, IndexNow key | | Byte-identical |
+| `robots.txt`, the Writing feed, `llms-full.txt`, sitemap index, IndexNow key | | Byte-identical |
+| Digest feed (`/rss.xml`) | | Every item identical. Only the feed's own description changed ("daily" removed, "Publishing is currently paused." added) |
+| `llms.txt` | | 2 of 1,417 lines changed (the same correction). The heading and every article line are identical |
 | Analytics, Speed Insights, Google and Bing verification | On every page | On every page |
 | Internal links that lead nowhere | 0 | 0 |
 
@@ -65,11 +68,15 @@ Of the 2,124 existing pages:
   description, canonical, robots, Open Graph, structured data or article text.
 - **Title changed on 1 page:** `/building/` is "Projects – Ken Ashe" (was "Building – Ken Ashe"),
   and its heading is "Projects". Deliberate, to match the navigation.
-- **Description changed on 1 page:** the autonomous blog write-up now says publishing is paused.
+- **Description changed on 2 pages:** the autonomous blog write-up now says publishing is paused,
+  and the Digest index (`/blog/`) says "Machine-published brief … Publishing is currently paused."
+  instead of "Machine-published daily brief …". Its title, canonical, robots and structured-data
+  types are unchanged.
 - **Structured data changed on 15 pages**, all small: the breadcrumb name "Building" → "Projects"
   on `/building/` and its 12 write-ups; `dateModified` on About; and one essay's image address
   (same picture, see "Known issues").
-- **Text changed on 25 pages:** the four rebuilt main pages; on the 12 project pages only the way
+- **Text changed on 26 pages:** the Disclosure page (two sentences about the Digest, and its "Last
+  updated" date); the four rebuilt main pages; on the 12 project pages only the way
   back ("Projects") and the removed decorative "// build" mark, plus the autonomous blog's summary
   and its video; on the 9 essays only the removed "// writing" mark.
 - **Homepage title, description and structured data: unchanged**, including the Person record.
@@ -98,7 +105,8 @@ the two real changes, so watch Digest impressions in Search Console for the two 
 
 Automated, on the build of this branch:
 
-- `npm test`: 51 tests pass (content rules, approved wording, identity untouched, 15 video-sync tests).
+- `npm test`: 57 tests pass (content rules, approved wording, identity untouched, the final review
+  items, 17 video-sync tests).
 - The complete production build (`npm run build`): 2,126 pages.
 - Browser checks on 40 pages (the 26 redesigned ones and 14 others) in headless Chromium 148 at
   1440, 820, 390 and 320px and headless Firefox 150 at 1440 and 390px: no console errors, no failed
@@ -111,7 +119,14 @@ Automated, on the build of this branch:
 - Journeys with Back in Chromium (desktop and phone size): all 18 navigations arrive. They ran as a
   transition carrying only the picture or mint mark that was pressed on 18 of 18 at each size, and
   on 17 of 18 while the screen was being recorded (one loaded plainly). Firefox: plain page loads.
-- The sync script against real YouTube, locally and in GitHub Actions on the pull request.
+- The sync script against real YouTube, locally and in GitHub Actions on the pull request. Also, in
+  a scratch copy against real YouTube: two real videos put on the exclusion list were taken off,
+  stayed off across runs and returned when the list was emptied; an id that does not exist was
+  removed only on the second run; an old public video was kept.
+- A trial build with 127 Shorts and 89 full-length videos (synthetic copies): `/videos/` lists all
+  127 Shorts (6 in the row, 121 under "More Shorts"), the "All 127 Shorts" link lands on them, the
+  last card and its picture load, pictures below the first screen load only when reached, and
+  nothing scrolls sideways at 1280 or 390px.
 
 Not tested here, and worth five minutes on the preview:
 
@@ -123,34 +138,84 @@ Not tested here, and worth five minutes on the preview:
 ## Things only Ken can do
 
 1. **Open the preview** (it sits behind Vercel login) and look at it on an iPhone and in Safari.
-2. **Workflow permissions:** Settings → Actions → General → Workflow permissions → "Read and write
-   permissions", so the sync can commit and open an issue. Probably already set for the pipeline.
-3. Optional: a `YOUTUBE_API_KEY` secret ([video-sync.md](video-sync.md) says what it adds).
-4. After the merge: Actions → Video sync → "Run workflow" once, to see the first real run.
+2. **Approve the merge.** Nothing else is needed for the website launch.
+3. **Later, switch the video sync on:** repository variable `VIDEO_SYNC_ENABLED` = `true`
+   (Settings → Secrets and variables → Actions → Variables). See "Stage 2" below.
+4. Optional: a `YOUTUBE_API_KEY` secret ([video-sync.md](video-sync.md) says what it adds).
 
-## Deployment and rollback
+**No repository-wide permission change is needed.** The workflow asks for `contents: write` and
+`issues: write` for itself, and GitHub grants a workflow what its own `permissions:` block asks for
+whatever the repository default is. Seen, not assumed: the run on this pull request logged its
+token as "Contents: write, Issues: write, Metadata: read", and the Content Pipeline has long
+committed to `master` with the same kind of block. `master` has no branch protection or rulesets
+that would stop the push. The repository default can stay read-only. What has not been seen yet is
+this workflow actually committing or opening an issue: every run so far was a dry run.
 
-Deploy (only on Ken's word):
+## Deployment
 
-1. Check the preview. Mark the pull request "Ready for review".
-2. Merge it into `master` with a merge commit (so one revert undoes all of it). Vercel builds
-   `master` as usual; expect the normal build time, since neither `src/content.config.ts` nor
-   `astro.config.mjs` changed (D15).
-3. When the deployment is live, check: the homepage, `/videos/`, one Digest article, `/sitemap-0.xml`
-   contains `/videos/` and 1,603 addresses, `/robots.txt` unchanged.
-4. Run the Video sync workflow once by hand and read its summary. It then runs every 30 minutes.
+Two separate stages. The second starts only when the first has been checked. Only on Ken's word.
+
+### Stage 1: launch the website (video sync off)
+
+1. **Before merging, make sure the sync is off.** It is off unless the repository variable
+   `VIDEO_SYNC_ENABLED` is exactly `true`. Not having the variable at all means off. Setting it to
+   `false` is optional and makes the state visible.
+2. Mark the pull request "Ready for review" and merge it into `master` **with a merge commit** (so
+   one revert undoes all of it). Vercel builds `master` as usual; expect the normal build time,
+   since neither `src/content.config.ts` nor `astro.config.mjs` changed (D15).
+3. When the deployment is live, check production:
+   - the homepage, `/videos/` (play one video and one Short), `/building/`, `/about/`, one project
+     page, one essay, one Digest article, `/blog/`, `/disclosure/`;
+   - `/sitemap-0.xml` contains `/videos/` and 1,603 addresses; `/robots.txt` is unchanged;
+   - a Digest article still has its canonical address and no `noindex`;
+   - Vercel Analytics still receives page views (the tags moved to the end of the page).
+4. The site now shows the 16 videos committed with this change. In the Actions tab the scheduled
+   "Video sync" runs appear as **skipped**: that is the switch working.
 5. In Search Console and Bing Webmaster Tools nothing needs submitting: the sitemap address is the
    same. Optionally inspect `/videos/` and request indexing.
 
-Roll back, fastest first:
+### Stage 2: switch on the video automation (after Stage 1 is verified)
 
-1. **Vercel → Deployments → the previous production deployment → "Instant Rollback".** Seconds, no
-   code change. The site is back exactly as it was. (New commits to `master` will deploy again, so
-   follow with step 2 if the rollback should last.)
-2. **Revert the merge commit** on `master` (`git revert -m 1 <merge>`), authored as Ken Ashe (D3).
-   Everything returns, including the old navigation. `/videos/` would then answer 404; it is new,
-   so nothing else points at it.
-3. **Stop only the video sync:** repository variable `VIDEO_SYNC_ENABLED=false`. The site keeps the
+1. Optional rehearsal: Actions → Video sync → Run workflow with **"Report only"** ticked. This is
+   allowed while the sync is off. Read the summary: it should list the channel's videos and say
+   what it would change.
+2. Set `VIDEO_SYNC_ENABLED` = `true`.
+3. **Run it once by hand** (Run workflow, nothing ticked) and read the summary. If YouTube has
+   something the site lacks, the run makes one commit, "videos: …", authored by Ken Ashe, and
+   Vercel deploys it. If nothing changed, it commits nothing.
+4. **Check the schedule.** Runs should start by themselves at about :07 and :37 past each hour
+   (GitHub can be several minutes late) and finish green. Two in a row is enough.
+5. **Check the first real automated deployment.** The next time a video is published, retitled or
+   given a new thumbnail: a "videos: …" commit appears on `master` by itself, Vercel deploys it,
+   and the change is on `/videos/`. Until that has happened once, this last step is unverified.
+
+## Rollback
+
+**Always switch the video sync off first.** Otherwise it can commit to `master` in the middle of a
+rollback, which starts a new deployment of the very code being rolled back and can collide with
+the revert.
+
+1. **Stop the sync:** set `VIDEO_SYNC_ENABLED` to `false` (or delete the variable). In the Actions
+   tab, let a "Video sync" run that is already in progress finish, or cancel it. Nothing more is
+   needed if the sync was never switched on.
+2. **Vercel → Deployments → the previous production deployment → "Instant Rollback".** Seconds, no
+   code change. On the Hobby plan this reaches only the deployment immediately before the current
+   one. Straight after the launch that is the old site. Once the sync has deployed anything, it is
+   an earlier build of the *new* site, so use step 3 instead. Check in the dashboard which
+   deployment it offers before pressing.
+3. **Revert on `master`**, authored as Ken Ashe (D3). If the sync has committed since the merge,
+   undo those commits together with the merge, so the revert cannot collide with them:
+
+   ```sh
+   git log --oneline <merge>..master          # expect only "videos: …" commits
+   git revert --no-commit <merge>..master     # the commits after the merge, newest first
+   git revert --no-commit -m 1 <merge>        # the redesign itself
+   git commit -m "Revert the creator-site redesign"
+   ```
+
+   Everything returns, including the old navigation. The workflow file goes too, so the sync
+   cannot start again. `/videos/` then answers 404; it is new, so nothing else points at it.
+4. **To stop only the video sync and keep the new site:** step 1 by itself. The site keeps the
    videos it has.
 
 Nothing in this change migrates or deletes data, so a rollback loses nothing.
@@ -160,11 +225,18 @@ Nothing in this change migrates or deletes data, so a rollback loses nothing.
 - **Identity wording.** The visible descriptor is "AI creator and builder" while the page title,
   the meta description and the Person record still say "AI application builder". Deliberate until
   the coordinated identity change across Ken's sites (D9).
-- **The canonical bio moved down the About page** (under "Short bio", word for word). The earlier
-  rule was "first paragraph after the heading". Say if it should go back to the top.
-- **Other places still describe the Digest as daily:** the `/blog/` introduction and meta
-  description, `/disclosure/`, `llms.txt`. Left alone because they are Digest and SEO surfaces;
-  the project card and write-up summary were corrected.
+  Confirmed by Ken on November 30: keep it as it is for now.
+- **The canonical bio sits under "Short bio" on the About page**, word for word. Confirmed by Ken
+  on November 30.
+- **"Daily" wording, corrected on November 30:** the Digest index (page text and meta description),
+  the Disclosure page (two sentences, and its "Last updated" date), `llms.txt` (two lines) and the
+  Digest feed's own description in `/rss.xml`. Each now follows the real state of the publishing
+  schedule (`src/utils/digest-status.ts`), so it reads "paused" now and returns to "daily" by
+  itself if publishing is switched back on. No article, address, canonical, robots rule or sitemap
+  entry is involved. The project write-up's history of the daily run is past tense and stays.
+- **A video with embedding switched off, or one YouTube will not answer clearly about, stays on the
+  site** and the sync asks for a look instead of removing it ([video-sync.md](video-sync.md)).
+  Without an API key a video made private can therefore stay listed until that look happens.
 - **Page weight.** The homepage is heavier because it now has pictures (about 210 KB → 515 KB on a
   first desktop visit, 435 KB on a phone). Every page carries about 36 KB more font data on a
   first visit: the display font now includes its width axis, used to set large headings slightly

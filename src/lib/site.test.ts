@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { model, plain, slugOf, type Settings, type VideoRecord } from './site-model.ts';
+import { model, plain, slugOf, type Settings, type VideoRecord, videoIdOf } from './site-model.ts';
 import { buildingCards } from '../data/building-cards.ts';
 import { projects as allProjects } from '../data/builds.ts';
 import { essays, DEFAULT_AUTHORSHIP } from '../data/writing.ts';
@@ -235,4 +235,66 @@ test('the video player asks YouTube for nothing until someone presses play, and 
   assert.ok(player.includes('href={v.watch}'), 'without scripts the picture is an ordinary link to YouTube');
   assert.ok(layout.includes("dialog.opener?.focus()"), 'focus returns to the picture when the player is closed');
   assert.ok(layout.includes('Not playing? <a href="https://www.youtube.com/watch?v=${id}"'), 'a fallback link is always shown beside the player');
+});
+
+// ---- Final review items (November 30, 2026)
+test('exclusion list: a listed video is nowhere on the site, whatever the archive says', async () => {
+  const list = JSON.parse(read('src/data/video-exclusions.json')); assert.ok(Array.isArray(list), 'video-exclusions.json is a list');
+  for (const e of list) assert.ok(videoIdOf(e), `${JSON.stringify(e)} is a YouTube address or video id`);
+  const base = site(); const lead = base.featured!; assert.equal(lead.type, 'video');
+  const withList = (excludedVideos: unknown[], videos = archive) => model({ projects: buildingCards, essays, videos, settings: none, defaultAuthorship: DEFAULT_AUTHORSHIP, excludedVideos });
+  const id = (lead as { videoId: string }).videoId; const aShort = base.shorts[0].videoId;
+  const t = withList([`https://www.youtube.com/watch?v=${id}`, { video: aShort, note: 'test' }]);
+  assert.ok(!t.videos.some((v) => v.videoId === id || v.videoId === aShort)); assert.equal(t.videos.length, base.videos.length - 2);
+  assert.notEqual(t.featured!.id, lead.id, 'the homepage moves on'); assert.ok(!t.homeShorts.some((v) => v.videoId === aShort));
+  assert.ok([...t.projects, ...t.writing].every((i) => i.video?.videoId !== id), 'a project or essay about it simply has no video');
+  assert.ok(![...t.all.values()].some((i) => i.related.some((r) => r.id === `video:${id}`)));
+  // The site enforces the list by itself: the archive still calls the video public (the sync has not run).
+  assert.equal(archive.find((v) => v.videoId === id)!.status ?? 'public', 'public');
+  // A record the sync has already marked is hidden too, and an entry that is not a video is reported.
+  assert.ok(!withList([], archive.map((v) => (v.videoId === id ? { ...v, status: 'excluded' as const } : v))).videos.some((v) => v.videoId === id));
+  assert.match(withList(['the domains one']).warnings.join(' '), /video-exclusions\.json: "the domains one" is not a YouTube address/);
+  // The sync script and the site read an entry the same way.
+  const sync = await import('../../scripts/sync-videos.mjs');
+  for (const e of [id, `https://youtu.be/${id}`, `https://www.youtube.com/shorts/${id}?feature=share`, { video: `https://m.youtube.com/watch?app=desktop&v=${id}` }, 'nonsense', '', null, { note: 'no video' }, `https://vimeo.com/${id}`])
+    assert.equal(videoIdOf(e), sync.videoIdOf(e), JSON.stringify(e));
+});
+
+test('Shorts: every archived Short stays on /videos/ however large the library grows', () => {
+  const many: VideoRecord[] = [
+    ...Array.from({ length: 240 }, (_, i) => ({ videoId: `SHORT${String(i).padStart(6, '0')}`, title: `Short ${i}`, kind: 'short' as const, published: new Date(Date.UTC(2027, 0, 1) + i * 864e5).toISOString() })),
+    ...Array.from({ length: 120 }, (_, i) => ({ videoId: `LONGV${String(i).padStart(6, '0')}`, title: `Video ${i}`, kind: 'video' as const, published: new Date(Date.UTC(2027, 0, 1) + i * 864e5).toISOString() })),
+  ];
+  const s = site({}, many);
+  assert.equal(s.shorts.length, 240, 'the model holds every Short'); assert.equal(s.long.length, 120);
+  assert.equal(new Set(s.shorts.map((v) => v.route)).size, 240, 'each with its own address on the page');
+  // The page: a row of the newest, every other one under "More Shorts", and a link from the row down to them. No cap.
+  const page = read('src/pages/videos.astro');
+  assert.match(page, /const shortsRow = site\.shorts\.slice\(0, ROW\);\s*const shortsMore = site\.shorts\.slice\(ROW\);/);
+  assert.match(page, /shortsMore\.map\(\(v\) => <div role="listitem"><ShortCard video=\{v\} \/><\/div>\)/);
+  assert.match(page, /href="#more-shorts"/); assert.match(page, /id="more-shorts"/);
+  assert.equal((page.match(/\.slice\(/g) ?? []).length, 2, 'no other limit on the page');
+});
+
+test('video sync workflow: off until switched on, least privilege, and the two copies match', () => {
+  const wf = read('.github/workflows/sync-videos.yml');
+  assert.equal(wf, read('pipeline/ci/sync-videos.yml'), 'pipeline/ci mirror is identical');
+  assert.match(wf, /if: \$\{\{ github\.event_name == 'pull_request' \|\| vars\.VIDEO_SYNC_ENABLED == 'true' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.dry_run == true\) \}\}/);
+  assert.ok(!wf.includes("VIDEO_SYNC_ENABLED != 'false'"), 'an unset variable must mean off');
+  const perms = wf.match(/^permissions:\n((?: {2}.+\n)+)/m)![1].split('\n').filter(Boolean).map((l) => l.replace(/#.*/, '').trim());
+  assert.deepEqual(perms, ['contents: write', 'issues: write'], 'only what the commit and the issue need');
+  assert.equal((wf.match(/^\s*permissions:/gm) ?? []).length, 1, 'no job widens it'); assert.ok(!/write-all|pull-requests: write|actions: write/.test(wf));
+  assert.match(wf, /git add src\/data\/videos\.json src\/assets\/videos\n/, 'commits only the archive and thumbnails');
+});
+
+test('Digest wording: no page says it still publishes daily while publishing is paused', () => {
+  assert.match(read('.github/workflows/pipeline.yml'), /^ {2}# schedule:/m, 'the publishing schedule is commented out');
+  const blog = read('src/pages/blog/index.astro'), disclosure = read('src/pages/disclosure.astro'), llms = read('src/pages/llms.txt.ts'), feed = read('src/pages/rss.xml.ts');
+  assert.match(blog, /digestPaused\s*\? 'Machine-published brief on AI systems, papers, and operator news\. Built and owned by Ken Ashe\. Not personally edited before publish\. Publishing is currently paused\.'/);
+  assert.equal((blog.match(/\{brief\}/g) ?? []).length, 2, 'the same line in the page and its meta description');
+  assert.ok(!/daily/i.test(disclosure)); assert.match(disclosure, /Publishing is currently paused; everything already published stays online\./);
+  for (const src of [llms, feed]) assert.ok(!/(?<!\? '' : ')daily(?! brief \(automated\)')/.test(src.replace(/digestPaused \? '' : 'daily '/g, '')), 'daily appears only on the not-paused side');
+  assert.match(llms, /Publishing is currently paused; the archive remains online\./); assert.match(feed, /Publishing is currently paused\./);
+  // Identity wording is deliberately untouched here.
+  assert.match(llms, /'# Ken Ashe — AI application builder'/);
 });

@@ -319,7 +319,8 @@ Vercel builds `master` automatically. Build ~8–10 min at current post count.
 GitHub Actions, `.github/workflows/sync-videos.yml` (template copy `pipeline/ci/sync-videos.yml`,
 same PAT rule as below). Every 30 minutes; commits as Ken Ashe only when YouTube changed
 something, which triggers the normal Vercel build. Gate: repo variable `VIDEO_SYNC_ENABLED`
-(anything but `false` = on). Problems open one `video-sync` issue. Runbook:
+(runs only when it is exactly `true`; unset = off). Its own `permissions:` block is all it needs.
+Public videos listed in `src/data/video-exclusions.json` stay off the site. Problems open one `video-sync` issue. Runbook:
 [docs/video-sync.md](docs/video-sync.md).
 
 ### Pipeline

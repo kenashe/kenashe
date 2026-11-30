@@ -18,10 +18,15 @@
 //   2. Adds new videos, and updates the title, description and Short/full-length type of known ones.
 //      Records are keyed by video id, so a video can never be listed twice.
 //   3. Checks every archived video that no listing mentioned: is it still public? A video is taken off
-//      the site only after YouTube has said "not available" on two separate runs. A timeout, a 5xx, a
-//      rate limit or a missing feed is never read as "gone". If an implausible share of the archive
-//      looks gone at once, nothing is removed and the run reports that it needs a look.
+//      the site only after YouTube has clearly said "deleted" or "private" on two separate runs. A
+//      timeout, a 5xx, a rate limit or a missing feed is never read as "gone". Nor is an answer that
+//      could also mean "public, but embedding is switched off": that video stays on the site and the
+//      run asks for a look. If an implausible share of the archive looks gone at once, nothing is
+//      removed and the run reports that it needs a look.
 //      A removed video is marked, not erased: if it becomes public again it comes back by itself.
+//   3b. Honours src/data/video-exclusions.json, the list of public videos Ken keeps off the site. A
+//      listed video is never added, and one already in the archive is marked "excluded" and stays so
+//      on every later run, whatever YouTube says. Taking it off the list brings it back.
 //   4. Refreshes thumbnails by fingerprint, validates every download, keeps the last good picture on
 //      any failure, and fetches a portrait picture for each Short.
 //   5. Writes the archive only when something changed, prints a JSON summary, and reports to GitHub
@@ -44,6 +49,7 @@ const THUMB_HOST = arg('thumb-host', 'https://i.ytimg.com');
 const API = arg('api', 'https://www.googleapis.com/youtube/v3');
 const ARCHIVE = arg('archive', join(ROOT, 'src/data/videos.json'));
 const THUMBS = arg('thumbs', join(ROOT, 'src/assets/videos'));
+const EXCLUSIONS = arg('exclusions', join(ROOT, 'src/data/video-exclusions.json'));
 const TIMEOUT = Number(arg('timeout', 15000));
 const REMOVE_AFTER = Number(arg('remove-after', 2));             // separate runs that must agree a video is gone
 const CONFIRM_GAP_MS = Number(arg('confirm-gap', 10 * 60 * 1000)); // and how far apart they must be
@@ -57,6 +63,26 @@ const tag = (s, t) => s.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`))?.[1]
 const validId = (id) => /^[A-Za-z0-9_-]{11}$/.test(id || '');
 // The line shown on the site: the first line of the description long enough to be a sentence.
 export const summaryOf = (desc = '') => desc.split('\n').map((l) => l.trim()).find((l) => l.length > 30 && !/^https?:\/\//.test(l)) ?? '';
+
+// ---------------------------------------------------------------- the exclusion list
+// One entry per video to keep off the site: a YouTube address or a bare 11-character id, either as a
+// string or as { "video": "...", "note": "why" }. The same rule is in src/lib/site-model.ts (videoIdOf).
+export function videoIdOf(entry) {
+  const raw = String((entry && typeof entry === 'object' ? entry.video ?? entry.videoId ?? entry.url : entry) ?? '').trim();
+  if (validId(raw)) return raw;
+  const m = raw.match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/);
+  return m ? m[1] : null;
+}
+// Returns { ids, bad, known }. known=false means the file could not be read: nothing already excluded is let back in.
+export function readExclusions(file) {
+  if (!existsSync(file)) return { ids: new Set(), bad: [], known: true };
+  try {
+    const list = JSON.parse(readFileSync(file, 'utf8')); if (!Array.isArray(list)) throw new Error('not a list');
+    const ids = new Set(); const bad = [];
+    for (const e of list) { const id = videoIdOf(e); if (id) ids.add(id); else bad.push(JSON.stringify(e).slice(0, 80)); }
+    return { ids, bad, known: true };
+  } catch (e) { return { ids: new Set(), bad: [], known: false, error: e.message }; }
+}
 
 async function get(url, { json = false } = {}) {
   const r = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT), redirect: 'manual', headers: { 'user-agent': 'kenashe.ai video sync' } });
@@ -104,16 +130,41 @@ async function apiVideos(ids) {
 }
 
 // ---------------------------------------------------------------- is one video still public? (keyless)
-// oEmbed answers 200 for a public (or unlisted) video, 401/403 for a private one and 400/404 for a
-// deleted or unknown one. Anything else means "could not tell", which changes nothing.
-async function availability(videoId) {
+// Two questions, the second only when the first is not a plain yes.
+//   oEmbed          200 = public (or unlisted). 404/400 = no such video. 401/403 = "you may not embed
+//                   this", which YouTube sends for a private video AND for a public one whose owner
+//                   switched embedding off. On its own that answer never removes anything.
+//   the watch page  says what the video's own page reports: playable, private, or unavailable. From a
+//                   data centre YouTube sometimes answers with a "confirm you're not a bot" page
+//                   instead, which says nothing either way.
+// Results: public | gone (clearly deleted or private) | unsure (kept on the site, reported) | unknown
+// (could not ask; changes nothing).
+export function readWatchPage(html = '') {
+  const m = html.match(/"playabilityStatus":\{"status":"([A-Z_]+)"/);
+  if (!m) return { state: 'unknown', reason: 'the video page could not be read' };
+  const near = html.slice(m.index, m.index + 1500);
+  if (m[1] === 'OK') return { state: 'public' };
+  if (/private/i.test(near) || /"isPrivate":true/.test(html)) return { state: 'gone', reason: 'private' };
+  if (m[1] === 'ERROR') return { state: 'gone', reason: 'deleted or not found' };
+  return { state: 'unknown', reason: `the video page answered ${m[1]} without saying why` }; // e.g. the bot check, age or region limits
+}
+async function watchPage(videoId) {
   try {
-    const r = await get(`${YT}/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`);
-    if (r.status === 200) return { state: 'public' };
-    if (r.status === 401 || r.status === 403) return { state: 'gone', reason: 'private (or embedding switched off)' };
-    if (r.status === 400 || r.status === 404) return { state: 'gone', reason: 'deleted or not found' };
-    return { state: 'unknown', reason: `HTTP ${r.status}` };
-  } catch (e) { return { state: 'unknown', reason: e.name === 'TimeoutError' ? 'timed out' : 'unreachable' }; }
+    const r = await get(`${YT}/watch?v=${videoId}`);
+    return r.status === 200 ? readWatchPage(r.body) : { state: 'unknown', reason: `the video page answered HTTP ${r.status}` };
+  } catch (e) { return { state: 'unknown', reason: `the video page ${e.name === 'TimeoutError' ? 'timed out' : 'was unreachable'}` }; }
+}
+async function availability(videoId) {
+  let status;
+  try { status = (await get(`${YT}/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`)).status; }
+  catch (e) { return { state: 'unknown', reason: e.name === 'TimeoutError' ? 'timed out' : 'unreachable' }; }
+  if (status === 200) return { state: 'public' };
+  if (![400, 401, 403, 404].includes(status)) return { state: 'unknown', reason: `HTTP ${status}` };
+  const page = await watchPage(videoId);
+  if (page.state === 'public') return { state: 'public', note: status === 401 || status === 403 ? 'public, with embedding switched off' : undefined };
+  if (page.state === 'gone') return { state: 'gone', reason: page.reason };
+  if (status === 404 || status === 400) return { state: 'gone', reason: 'deleted or not found' };
+  return { state: 'unsure', reason: `YouTube refused to embed it (HTTP ${status}) and ${page.reason}: it is either private, or public with embedding switched off` };
 }
 // A Short answers 200 at /shorts/<id>; a full-length video redirects to /watch. Used only when no playlist said.
 async function probeKind(videoId) {
@@ -184,7 +235,7 @@ async function main() {
 
   const before = JSON.stringify(archive);
   const byId = new Map();
-  const s = { outcome: 'ok', sources: {}, listed: 0, added: [], updated: [], retyped: [], unavailable: [], removed: [], restored: [], thumbnails: [], thumbnailsChanged: [], thumbnailsKept: [], thumbnailsPending: [], portraits: [], checkedAvailability: 0, checkedThumbnails: 0, duplicatesDropped: 0, notes: [], total: 0, public: 0, changed: false };
+  const s = { outcome: 'ok', sources: {}, listed: 0, added: [], updated: [], retyped: [], unavailable: [], unsure: [], removed: [], restored: [], excluded: [], included: [], thumbnails: [], thumbnailsChanged: [], thumbnailsKept: [], thumbnailsPending: [], portraits: [], checkedAvailability: 0, checkedThumbnails: 0, duplicatesDropped: 0, notes: [], total: 0, public: 0, changed: false };
   for (const v of archive) { if (!validId(v.videoId) || byId.has(v.videoId)) { s.duplicatesDropped++; continue; } byId.set(v.videoId, v); }
   const now = NOW(); const iso = now.toISOString();
 
@@ -220,6 +271,18 @@ async function main() {
   }
   s.listed = listed.size;
 
+  // ---- 1b. the exclusion list: videos Ken keeps off the site, whatever YouTube says
+  const ex = readExclusions(EXCLUSIONS);
+  if (!ex.known) { s.outcome = s.outcome === 'failed' ? 'failed' : 'attention'; s.notes.push(`The exclusion list (src/data/video-exclusions.json) cannot be read (${ex.error}). Videos already excluded stay excluded; fix the file to change the list.`); }
+  if (ex.bad.length) { s.outcome = s.outcome === 'failed' ? 'failed' : 'attention'; s.notes.push(`The exclusion list has ${ex.bad.length} entr${ex.bad.length === 1 ? 'y' : 'ies'} that ${ex.bad.length === 1 ? 'is' : 'are'} not a YouTube address or video id, so ${ex.bad.length === 1 ? 'it has' : 'they have'} no effect: ${ex.bad.join(', ')}`); }
+  const isExcluded = (v) => ex.ids.has(v.videoId) || (!ex.known && v.status === 'excluded');
+  for (const v of byId.values()) {
+    if (ex.ids.has(v.videoId)) {
+      if (v.status !== 'excluded') { v.status = 'excluded'; v.excludedAt = iso; for (const k of ['unavailable', 'unsure', 'removedAt', 'removedReason']) delete v[k]; s.excluded.push(v.videoId); }
+    } else if (v.status === 'excluded' && ex.known) { v.status = 'public'; delete v.excludedAt; v.restoredAt = iso; s.included.push(v.videoId); }
+  }
+  for (const id of [...listed.keys()]) if (ex.ids.has(id) || (!ex.known && byId.get(id)?.status === 'excluded')) listed.delete(id);
+
   // ---- 2. merge (new videos, changed details)
   for (const [id, e] of listed) {
     const old = byId.get(id);
@@ -232,6 +295,7 @@ async function main() {
     }
     if (old.status === 'removed') { old.status = 'public'; delete old.removedAt; delete old.removedReason; old.restoredAt = iso; s.restored.push(id); }
     if (old.unavailable) delete old.unavailable;
+    if (old.unsure) delete old.unsure;
     const fields = Object.keys(next).filter((k) => next[k] != null && next[k] !== '' && old[k] !== next[k] && !(k === 'published' && old.published && Date.parse(old.published) === Date.parse(next.published)));
     if (fields.length) { for (const k of fields) old[k] = next[k]; old.updated = iso; s.updated.push(`${id} (${fields.join(', ')})`); }
     if (kind && (old.kind !== kind || !old.kindKnown)) {
@@ -242,19 +306,29 @@ async function main() {
 
   // ---- 3. availability of everything no listing mentioned
   if (s.outcome !== 'failed') {
-    const pending = [...byId.values()].filter((v) => !listed.has(v.videoId)).sort((a, b) => (a.checkedAt || '') < (b.checkedAt || '') ? -1 : 1).slice(0, MAX_CHECKS);
+    const pending = [...byId.values()].filter((v) => !listed.has(v.videoId) && !isExcluded(v)).sort((a, b) => (a.checkedAt || '') < (b.checkedAt || '') ? -1 : 1).slice(0, MAX_CHECKS);
     const toRemove = [];
     for (const v of pending) {
       let a;
       if (authoritative) { // the API answered for every archived video in one call
         const p = apiPrivacy.get(v.videoId);
+        // The API's answer is exact, so nothing is ever "unsure" here.
         a = p === 'public' ? { state: 'public' } : p === 'unlisted' || p === 'private' ? { state: 'gone', reason: `${p} on YouTube` } : { state: 'gone', reason: 'deleted or not found' };
       }
       else a = await availability(v.videoId);
       s.checkedAvailability++;
       if (a.state === 'unknown') { s.notes.push(`${v.videoId}: could not check (${a.reason}); left as it is`); continue; }
       v.checkedAt = iso;
+      if (a.state === 'unsure') { // kept on the site; a person decides (see docs/video-sync.md)
+        if (v.unavailable) delete v.unavailable; // an unclear answer also cancels a removal in progress
+        if (v.status === 'removed') continue;
+        if (!v.unsure) v.unsure = { since: iso, reason: a.reason };
+        s.unsure.push(v.videoId);
+        continue;
+      }
+      if (v.unsure) delete v.unsure;
       if (a.state === 'public') {
+        if (a.note) s.notes.push(`${v.videoId}: ${a.note}; kept`);
         if (v.unavailable) delete v.unavailable;
         // An unlisted video still answers "available" to the keyless check, so that answer cannot undo
         // a removal the API made for being unlisted. It returns when a listing shows it as public again.
@@ -270,7 +344,7 @@ async function main() {
       if (u.checks >= REMOVE_AFTER) toRemove.push(v); else s.unavailable.push(`${v.videoId} (${a.reason}; report ${u.checks} of ${REMOVE_AFTER})`);
     }
     // An implausible number of removals at once looks like an outage or a blocked request, not like Ken deleting videos.
-    const publicCount = [...byId.values()].filter((v) => v.status !== 'removed').length;
+    const publicCount = [...byId.values()].filter((v) => v.status !== 'removed' && v.status !== 'excluded').length;
     const limit = Math.max(2, Math.floor(publicCount * 0.3));
     if (toRemove.length > limit && !ALLOW_MASS) {
       for (const v of toRemove) v.unavailable.checks = REMOVE_AFTER - 1; // stay one confirmation short
@@ -282,12 +356,16 @@ async function main() {
         s.removed.push(`${v.videoId} (${v.removedReason})`);
       }
     }
+    if (s.unsure.length) {
+      if (s.outcome === 'ok') s.outcome = 'attention';
+      s.notes.push(`YouTube would not say clearly whether ${s.unsure.length === 1 ? 'this video is' : 'these videos are'} still public, so ${s.unsure.length === 1 ? 'it was' : 'they were'} left on the site: ${s.unsure.join(', ')}. If you made ${s.unsure.length === 1 ? 'it' : 'them'} private, add ${s.unsure.length === 1 ? 'it' : 'them'} to src/data/video-exclusions.json. If ${s.unsure.length === 1 ? 'it is' : 'they are'} public with embedding switched off, either allow embedding on YouTube or set YOUTUBE_API_KEY, which answers this exactly.`);
+    }
   }
 
   // ---- 4. thumbnails (public videos only)
   if (!DRY) mkdirSync(THUMBS, { recursive: true });
   for (const v of byId.values()) {
-    if (v.status === 'removed') { // a removed video's pictures are not kept
+    if (v.status === 'removed' || v.status === 'excluded') { // pictures of a video that is off the site are not kept
       for (const f of [v.thumb, v.portrait]) if (f && !DRY) rmSync(join(THUMBS, f), { force: true });
       for (const k of ['thumb', 'thumbHash', 'thumbSize', 'thumbWidth', 'thumbHeight', 'portrait', 'portraitHash', 'portraitWidth', 'portraitHeight']) delete v[k];
       continue;
@@ -327,7 +405,7 @@ async function main() {
   // ---- 5. write and report
   const merged = [...byId.values()].sort((a, b) => (Date.parse(b.published || 0) - Date.parse(a.published || 0)) || (a.videoId < b.videoId ? -1 : 1));
   const after = JSON.stringify(merged);
-  s.total = merged.length; s.public = merged.filter((v) => v.status !== 'removed').length;
+  s.total = merged.length; s.public = merged.filter((v) => v.status !== 'removed' && v.status !== 'excluded').length;
   // checkedAt alone is bookkeeping: it must not cause a commit and a rebuild every 30 minutes.
   const strip = (j) => j.replace(/"checkedAt":"[^"]*",?/g, '');
   s.changed = strip(before) !== strip(after);
@@ -339,12 +417,12 @@ async function main() {
     ...Object.entries(s.sources).map(([k, v]) => `| Source: ${k} | ${v} |`),
     `| Public videos on the site | ${s.public} of ${s.total} archived |`,
     `| Added | ${s.added.join(', ') || 'none'} |`, `| Details updated | ${s.updated.join('; ') || 'none'} |`, `| Type corrected | ${s.retyped.join('; ') || 'none'} |`,
-    `| Reported unavailable | ${s.unavailable.join('; ') || 'none'} |`, `| Removed from the site | ${s.removed.join('; ') || 'none'} |`, `| Restored | ${s.restored.join(', ') || 'none'} |`,
+    `| Reported unavailable | ${s.unavailable.join('; ') || 'none'} |`, `| Unclear, left on the site | ${s.unsure.join(', ') || 'none'} |`, `| Kept off by the exclusion list | ${ex.known ? ex.ids.size : 'list unreadable'}${s.excluded.length ? ` (newly: ${s.excluded.join(', ')})` : ''}${s.included.length ? ` (back on: ${s.included.join(', ')})` : ''} |`, `| Removed from the site | ${s.removed.join('; ') || 'none'} |`, `| Restored | ${s.restored.join(', ') || 'none'} |`,
     `| Thumbnails new / changed / kept | ${s.thumbnails.length + s.portraits.length} / ${s.thumbnailsChanged.length} / ${s.thumbnailsKept.length} |`,
     `| Change to commit | ${s.changed ? 'yes' : 'no'} |`, '', ...s.notes.map((n) => `- ${n}`), ''].join('\n');
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   if (process.env.GITHUB_OUTPUT) {
-    const what = [s.added.length && `${s.added.length} new`, s.updated.length && `${s.updated.length} updated`, s.removed.length && `${s.removed.length} removed`, s.restored.length && `${s.restored.length} restored`, (s.thumbnails.length + s.thumbnailsChanged.length + s.portraits.length) && 'thumbnails'].filter(Boolean).join(', ') || 'details';
+    const what = [s.added.length && `${s.added.length} new`, s.updated.length && `${s.updated.length} updated`, s.removed.length && `${s.removed.length} removed`, s.restored.length && `${s.restored.length} restored`, s.excluded.length && `${s.excluded.length} excluded`, s.included.length && `${s.included.length} back on`, (s.thumbnails.length + s.thumbnailsChanged.length + s.portraits.length) && 'thumbnails'].filter(Boolean).join(', ') || 'details';
     const problem = s.outcome === 'ok' ? '' : [...Object.entries(s.sources).filter(([, v]) => /unavailable/.test(v)).map(([k, v]) => `${k}: ${v}`), ...s.notes].join(' | ').slice(0, 900);
     appendFileSync(process.env.GITHUB_OUTPUT, `changed=${s.changed}\noutcome=${s.outcome}\nwhat=${what}\nproblem=${problem.replace(/[\r\n]+/g, ' ')}\n`);
   }

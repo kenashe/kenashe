@@ -4,6 +4,7 @@ import { buildingCards } from '../data/building-cards';
 import { essays, DEFAULT_AUTHORSHIP } from '../data/writing';
 import { home } from '../data/home';
 import archive from '../data/videos.json';
+import excludedVideos from '../data/video-exclusions.json';
 import { model, type VideoRecord } from './site-model';
 
 export const site = model({
@@ -11,14 +12,15 @@ export const site = model({
   essays,
   videos: archive as VideoRecord[],
   settings: home,
+  excludedVideos: excludedVideos as unknown[],
   defaultAuthorship: DEFAULT_AUTHORSHIP,
 });
 
-// Homepage settings that could not be honoured are reported in the build log, once, and skipped.
+// Settings that could not be honoured are reported in the build log, once, and skipped.
 const g = globalThis as { __siteWarned?: boolean };
 if (site.warnings.length && !g.__siteWarned) {
   g.__siteWarned = true;
-  for (const w of site.warnings) console.warn(`[site] homepage settings · ${w}`);
+  for (const w of site.warnings) console.warn(`[site] ${w.startsWith('video-exclusions') ? 'videos' : 'homepage settings'} · ${w}`);
 }
 
 // The picture transition: an item's picture (or its mint mark) carries one name on every page it

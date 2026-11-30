@@ -53,7 +53,7 @@ plainly, and treat the next deploy as the real verification.
 | Pause everything | repo variable `PIPELINE_ENABLED=false` | no code change, no revert |
 | Add a project | one record in `src/data/builds.ts` | it appears on `/building/` (labelled Projects), is eligible for the homepage, and joins the next-project links. A write-up page (`src/pages/building/<slug>.astro` + `link`) and a picture (`image`) are optional → [docs/redesign-2026-11.md](docs/redesign-2026-11.md) |
 | Feature something / choose homepage projects / hide an item | `src/data/home.ts` | optional; an invalid choice is skipped with a build-log message, never a broken link |
-| Publish a video | nothing: upload to YouTube | `scripts/sync-videos.mjs` + the Video sync workflow → [docs/video-sync.md](docs/video-sync.md). Never edit `src/data/videos.json` by hand except to remove a record |
+| Publish a video | nothing: upload to YouTube | `scripts/sync-videos.mjs` + the Video sync workflow → [docs/video-sync.md](docs/video-sync.md). Never edit `src/data/videos.json` by hand. To keep a public video off the site, add it to `src/data/video-exclusions.json` |
 | Add a topic hub | `src/data/topics.ts` (+ `BEACHHEADS`/`CANON` in `run.ts`) | rotation assumes 4 beachheads (`isoWeek % 4`) |
 
 ## Working style that fits this codebase
