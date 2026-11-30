@@ -6,7 +6,7 @@ Publish, rename, re-thumbnail, delete or privatise a video on YouTube and the si
 | Piece | Where | State |
 |---|---|---|
 | The script | `scripts/sync-videos.mjs` (no dependencies) | Implemented and tested |
-| Its tests | `scripts/sync-videos.test.mjs` (17 tests, a stand-in for YouTube) | Pass |
+| Its tests | `scripts/sync-videos.test.mjs` (18 tests, a stand-in for YouTube) | Pass |
 | The archive it maintains | `src/data/videos.json`, `src/assets/videos/*.jpg` | Committed; 16 videos as of 2026-11-29 |
 | The exclusion list | `src/data/video-exclusions.json` | Implemented and tested; empty |
 | The schedule | `.github/workflows/sync-videos.yml` (mirror: `pipeline/ci/sync-videos.yml`) | In the repository. **Off until `VIDEO_SYNC_ENABLED` is set to `true`.** See "Switching it on" |
@@ -113,7 +113,7 @@ build. No later sync brings it back, whatever happens to it on YouTube.
 
 ## Switching it on (one time, by Ken)
 
-The workflow is in the repository and **off**. It runs only when the repository variable
+The workflow is deployed. Its operational state is controlled by the repository variable, not this document. It runs only when the repository variable
 `VIDEO_SYNC_ENABLED` is exactly `true`. With no variable, or any other value, scheduled runs are
 skipped and nothing is committed. This keeps the website launch and the automation separate.
 
