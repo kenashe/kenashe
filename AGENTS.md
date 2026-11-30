@@ -128,8 +128,10 @@ a publishing defect to fix, not a state to leave. Rules are unit-tested:
   "AI application builder" although the visible descriptor is "AI creator and builder". That is
   deliberate: the identity change is a separate, coordinated pass across Ken's sites (D9). A test
   pins both records.
-- Project pictures are authentic or absent. Never generate a cover to fill a card: a project
-  without a picture is a text card and its page opens with the mint mark (`<Mark />`).
+- **Project cards are text-only, everywhere, without exception** (Ken, Nov 30, 2026): no pictures,
+  video thumbnails, cover art or placeholders in `ProjectCard.astro` or any project listing. Rich
+  visuals belong on the project's own page. Project pictures are authentic or absent: a page
+  without one opens with the mint mark (`<Mark />`).
 - Readability floor on the redesigned pages: 14px text, 44px tap targets, WCAG AA contrast.
   `npm test` covers the rules; the browser checks are described in `docs/redesign-2026-11.md`.
 

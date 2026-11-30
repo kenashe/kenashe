@@ -133,7 +133,8 @@ async function apiVideos(ids) {
 // Two questions, the second only when the first is not a plain yes.
 //   oEmbed          200 = public (or unlisted). 404/400 = no such video. 401/403 = "you may not embed
 //                   this", which YouTube sends for a private video AND for a public one whose owner
-//                   switched embedding off. On its own that answer never removes anything.
+//                   switched embedding off. On its own NO oEmbed answer removes anything: a video
+//                   counts as gone only when its own page says so (private, or an error page).
 //   the watch page  says what the video's own page reports: playable, private, or unavailable. From a
 //                   data centre YouTube sometimes answers with a "confirm you're not a bot" page
 //                   instead, which says nothing either way.
@@ -163,7 +164,9 @@ async function availability(videoId) {
   const page = await watchPage(videoId);
   if (page.state === 'public') return { state: 'public', note: status === 401 || status === 403 ? 'public, with embedding switched off' : undefined };
   if (page.state === 'gone') return { state: 'gone', reason: page.reason };
-  if (status === 404 || status === 400) return { state: 'gone', reason: 'deleted or not found' };
+  // The video's own page did not say (bot check, sign-in wall, error, no answer). Nothing is removed
+  // on the first answer alone, whatever it was: the video stays and the run asks for a look.
+  if (status === 404 || status === 400) return { state: 'unsure', reason: `YouTube's lookup answered HTTP ${status} ("no such video") but ${page.reason}, so nothing confirms it is gone` };
   return { state: 'unsure', reason: `YouTube refused to embed it (HTTP ${status}) and ${page.reason}: it is either private, or public with embedding switched off` };
 }
 // A Short answers 200 at /shorts/<id>; a full-length video redirects to /watch. Used only when no playlist said.

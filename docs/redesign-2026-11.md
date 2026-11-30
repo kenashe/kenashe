@@ -14,7 +14,7 @@ Decisions behind it: [DECISIONS.md D21 and D22](../DECISIONS.md#d21). Video sync
 | Navigation | Building, Writing, About, Newsroom, Digest | Projects (still `/building/`), Videos, Writing, About. No menu button |
 | Footer | Explore / About & Press / Social / Legal | Site / Follow / More (Newsroom, Media kit, Digest, Digest topics, Work with me, Lucky Domains) / legal row with both feeds |
 | Homepage | Text hero, builds, writing, "What I bring", credentials, hire line, three Digest posts | Introduction with portrait, one featured piece, three projects, three videos, three essays, a short personal note |
-| `/building/` | List of "receipt" cards | "Projects": picture cards and text cards, then "Smaller builds" |
+| `/building/` | List of "receipt" cards | "Projects": text cards, then "Smaller builds" |
 | `/videos/` | Did not exist | Latest video, a row of Shorts in portrait, the other full-length videos |
 | `/writing/` | List with thumbnails | Same list, each row with its authorship label |
 | `/about/` | Third-person bio, background, links, speaking, credentials | First-person introduction, what you'll find, "How I got here" (chronology corrected), speaking, credentials, the canonical short bio |
@@ -29,7 +29,7 @@ Decisions behind it: [DECISIONS.md D21 and D22](../DECISIONS.md#d21). Video sync
 | Add a video's address to `src/data/video-exclusions.json` | That public video stays off the whole site, and no sync brings it back | Next build |
 | Add one record to `src/data/builds.ts` | Projects page, homepage eligibility, next-project links | Next build |
 | Add a page file and `link` to that record (optional) | The card links to the write-up | Next build |
-| Add `image: { file, alt }` and a file in `src/assets/building/` (optional) | The card and homepage show the picture | Next build |
+| Add `image: { file, alt }` and a file in `src/assets/building/` (optional) | Never needed. Project cards are text-only everywhere; the picture is used only on project pages (the "Next project" link) and if the project is the homepage's featured item | Next build |
 | Change `title` or `summary` in the record | Every card and list. The page heading stays with its page file | Next build |
 | Add an essay to `src/data/writing.ts` and its page | Writing list, homepage (if it is one of the three most recent) | Next build |
 | Add an article published elsewhere to `externalArticles` in `src/data/writing.ts` | Homepage recent writing, Writing list, Newsroom Bylines and its structured data, Media Kit's "most recent byline" | Next build |
@@ -201,11 +201,26 @@ the revert.
 1. **Stop the sync:** set `VIDEO_SYNC_ENABLED` to `false` (or delete the variable). In the Actions
    tab, let a "Video sync" run that is already in progress finish, or cancel it. Nothing more is
    needed if the sync was never switched on.
-2. **Vercel → Deployments → the previous production deployment → "Instant Rollback".** Seconds, no
-   code change. On the Hobby plan this reaches only the deployment immediately before the current
-   one. Straight after the launch that is the old site. Once the sync has deployed anything, it is
-   an earlier build of the *new* site, so use step 3 instead. Check in the dashboard which
-   deployment it offers before pressing.
+2. **Vercel → the project → Production Deployment tile → "Instant Rollback".** Seconds, no code
+   change. On the Hobby plan this reaches only the deployment immediately before the current one.
+   Straight after the launch that is the old site. Once anything else has been deployed to
+   production (a later commit, or the sync), it is an earlier build of the *new* site, so use
+   step 3 instead. Check in the dialog which deployment it offers before confirming.
+
+   **An Instant Rollback also switches off automatic production deployments.** From that moment
+   Vercel no longer assigns new builds of `master` to kenashe.ai: every later push, including the
+   revert in step 3 and any fix, builds but does **not** go live. The domain stays on the
+   rolled-back deployment until this is undone. To restore normal behaviour:
+
+   - Vercel → the project → Production Deployment tile → **Manage** → choose the deployment that
+     should be live (for example the build of the revert commit, or of the fix) → **Confirm**; or
+     `vercel promote <deployment-url>`.
+   - Promoting a deployment is what re-enables automatic assignment of the production domain.
+     Afterwards, confirm it: push or re-deploy `master` and check that the new deployment is marked
+     "Current" and that https://kenashe.ai/ serves it.
+
+   Do not switch the video sync back on while the project is in the rolled-back state: its commits
+   would build and silently not deploy.
 3. **Revert on `master`**, authored as Ken Ashe (D3). If the sync has committed since the merge,
    undo those commits together with the merge, so the revert cannot collide with them:
 
@@ -216,7 +231,8 @@ the revert.
    git commit -m "Revert the creator-site redesign"
    ```
 
-   Everything returns, including the old navigation. The workflow file goes too, so the sync
+   If step 2 was used first, this revert builds but does not go live until a deployment is
+   promoted (see step 2). Everything returns, including the old navigation. The workflow file goes too, so the sync
    cannot start again. `/videos/` then answers 404; it is new, so nothing else points at it.
 4. **To stop only the video sync and keep the new site:** step 1 by itself. The site keeps the
    videos it has.
@@ -232,7 +248,8 @@ A second, focused change on top of the redesign (decision record: [D23](../DECIS
 | Homepage "And to read" | Essays in the order of the records, thinned by the no-repeat rule, so the newest essays were skipped when their video was shown above. Articles published elsewhere were not included | The three most recently published pieces, by original publication date, from the same list `/writing/` shows. Articles published elsewhere are included and labelled |
 | Articles published elsewhere | Hand-written markup in the Newsroom | Records in `src/data/writing.ts` ([how to add one](external-articles.md)) feeding the homepage, `/writing/`, Newsroom Bylines and its structured data |
 | Hero name on wide screens | Sized from the window only; from about 1,500px wide it outgrew its column and reached the portrait at 1,680px and wider | Sized from its own column. At least 94px from the portrait at every width from 641 to 5,120px and at browser zoom from 50% to 300%. Phone layout unchanged |
-| Project cards | Borrowed the thumbnail of the related video | A picture only when `image` is set in the record (2 of 12 today); otherwise the text card |
+| Project cards | Borrowed the thumbnail of the related video | **Text-only, every card, everywhere** (homepage, `/building/`, "Smaller builds"): Ken's final correction. The card component cannot draw a picture. Images stay in the records and on the project pages |
+| Video sync: "no such video" (404/400) plus a bot check or unreadable page | Counted as deleted | Unclear: the video stays and the run asks for a look (sync test 18) |
 | Video on project pages | Large player on five pages | A one-line "Related video" link on three (AI agent economy, Autonomous SEO agent, Autonomous AI blog). Kept on Returning Your Things (the film is the project) and AI explainer producer (the videos are what the agent produced) |
 | Forbes | Council profile link on About | Forbes article in the writing records; Forbes.com author page on About, in the Media Kit and in `personKenAshe.sameAs` |
 | Header at 360 to 374px wide | 6px wider than the screen | Fits |

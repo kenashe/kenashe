@@ -389,7 +389,7 @@ test('Forbes: the article and the profile are recorded once, labelled accurately
   assert.match(newsroom, /const councilContributions = \[/); assert.ok(!externalArticles.some((x) => /16-ways-to-reduce|year-end-burnout/.test(x.url)));
 });
 
-test('projects: a card has a picture only when one is assigned; the video relationship is kept', () => {
+test('projects: every card is text-only; a project has a picture only when one is assigned; the video relationship is kept', () => {
   const s = site();
   const withPicture = s.projects.filter((p) => p.imageKey).map((p) => p.slug).sort();
   assert.deepEqual(withPicture, allProjects.filter((p) => p.image && !p.unlisted).map((p) => slugOf(p)).sort());
@@ -400,7 +400,11 @@ test('projects: a card has a picture only when one is assigned; the video relati
   for (const slug of ['ai-agent-economy', 'autonomous-seo-agent', 'autonomous-ai-blog']) { const p = s.projects.find((x) => x.slug === slug)!; assert.ok(p.video, slug); assert.equal(p.imageKey, null, `${slug} is a text card`); }
   const images = read('src/lib/images.ts');
   assert.ok(!/item\.video/.test(images) && !/Still from the video/.test(images), 'no fallback to a video thumbnail');
-  const card = read('src/components/site/ProjectCard.astro'); assert.match(card, /const picture = text \? null : pictureOf\(p\);/); assert.match(card, /'k-card', 'k-note'/);
+  // Every project card is a text card, whatever the record has. Pictures stay on the project's own page.
+  const card = read('src/components/site/ProjectCard.astro');
+  assert.ok(!/pictureOf|<Pic|<img|Pic\.astro|images'/.test(card), 'the card component cannot draw a picture'); assert.match(card, /'k-card', 'k-note'/);
+  for (const page of ['src/pages/index.astro', 'src/pages/building.astro']) assert.ok(!/<ProjectCard[^>]*(sizes|text)/.test(read(page)), `${page} passes no picture options`);
+  assert.ok(allProjects.filter((p) => p.image).length >= 2, 'the assigned images stay in the records for the project pages');
   assert.match(read('src/pages/index.astro'), /site\.homeProjects\.map\(\(p\) => <ProjectCard/);
 });
 

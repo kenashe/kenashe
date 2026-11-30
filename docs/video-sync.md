@@ -61,17 +61,25 @@ video the sync asks two questions, the second only when the first is not a plain
 | 401 or 403 | "This video is private" | Private. Removed after a second confirmation |
 | 401 or 403 | Unreadable, or a "confirm you're not a bot" page | **Unclear. Kept**, and the run finishes as `attention` |
 | 404 or 400 | Playable | Public. Kept |
-| 404 or 400 | "Unavailable", unreadable, or a bot check | Deleted. Removed after a second confirmation |
+| 404 or 400 | "This video is unavailable" (YouTube's error page) or "This video is private" | Deleted or private. Removed after a second confirmation |
+| 404 or 400 | Unreadable, a sign-in wall, or a "confirm you're not a bot" page | **Unclear. Kept**, and the run finishes as `attention` |
 | 5xx, 429, timeout, no answer | not asked | Could not ask. Nothing changes |
 
+**The rule: no answer from the embed check removes a video on its own.** A video counts as gone
+only when its own page says so in plain terms (private, or YouTube's "unavailable" error page).
+Anything else, after any embed-check answer including 404 and 400, keeps the video, records it as
+unclear and finishes the run as `attention`, which opens the "Video sync needs a look" issue. An
+unclear answer in the middle of a removal cancels that removal instead of completing it.
+
 The 401/403 answer means "you may not embed this", which YouTube gives both for a private video
-and for a public one whose owner switched embedding off. On its own it never removes anything.
+and for a public one whose owner switched embedding off.
 The cost of being careful: when YouTube will not show the video's page to GitHub's servers, a video
-that really was made private stays on the site until someone looks. The run says so, and the fix
+that really was deleted or made private stays on the site until someone looks. The run says so, and the fix
 is one line in the exclusion list. With a `YOUTUBE_API_KEY` this question does not arise: the API
 states each video's privacy exactly.
 
-Tested with a stand-in for YouTube (tests 8, 9, 10, 11 and 16), and on real YouTube for a public
+Tested with a stand-in for YouTube (tests 8, 9, 10, 11, 16 and 18; test 18 is the regression test
+for "404 or 400, then a bot check"), and on real YouTube for a public
 video and for an id that does not exist. Not seen on real YouTube: a private video and a video with
 embedding off, because none was available to try.
 
@@ -118,8 +126,33 @@ skipped and nothing is committed. This keeps the website launch and the automati
 5. Watch for two scheduled runs (about :07 and :37 past the hour), then for the first run that
    commits a real change and the Vercel deployment that follows it.
 
-To switch it off again: set the variable to `false` or delete it. **Do this before any rollback of
-the website.**
+### Checking it after switching on
+
+| Check | Where | Expected |
+|---|---|---|
+| The manual run | Actions → Video sync → the run's Summary | Outcome `ok`; "Removed: none"; "Unclear, left on the site: none"; the count of public videos matches the site |
+| What it committed | `master` history | Nothing, or one "videos: …" commit authored by Ken Ashe touching only `src/data/videos.json` and `src/assets/videos/` |
+| The deployment | Vercel → Deployments | A production deployment for that commit, assigned to kenashe.ai |
+| The site | https://kenashe.ai/videos/ | Same videos as before plus anything new; every picture loads |
+| The schedule | Actions → Video sync | Two runs in a row start by themselves (about :07 and :37) and finish green |
+| Nothing flagged | Issues | No open "Video sync needs a look" issue |
+
+If a run finishes as `attention`, read its summary before doing anything: it names each video and
+says why. Nothing has been removed in that case.
+
+### Switching it off, and undoing what it did
+
+1. Set `VIDEO_SYNC_ENABLED` to `false`, or delete it. Scheduled runs are skipped from then on.
+   Let a run already in progress finish, or cancel it.
+2. The site keeps the videos it has. Nothing else is needed to stop.
+3. To undo a sync commit: `git revert <commit>` on `master`, authored as Ken Ashe. The archive and
+   the pictures are ordinary files, so the revert restores them exactly. Do this only with the
+   sync off, or the next run will redo the change.
+4. A video wrongly taken off the site comes back by itself on the next run that sees it as public.
+   To force it: set its `status` back to `public` in `src/data/videos.json` and remove its
+   `removedAt` and `removedReason`, then run `node scripts/sync-videos.mjs --all` to fetch its picture.
+
+**Switch it off before any rollback of the website** (`docs/redesign-2026-11.md`, "Rollback").
 
 **Nothing else is required.** No API key, no secret, no paid service, and **no change to the
 repository's Actions permissions**. The workflow asks for exactly two permissions for itself,

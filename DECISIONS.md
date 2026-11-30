@@ -466,7 +466,9 @@ migration had to be provably neutral for everything already indexed.
 - `src/content.config.ts` and `astro.config.mjs` are untouched (D15).
 
 **Rollback.** Revert the merge commit (one PR), or use Vercel's Instant Rollback to the previous
-production deployment while deciding. Nothing in the redesign migrates data.
+production deployment while deciding. An Instant Rollback switches off automatic assignment of the
+production domain; promote a deployment afterwards to restore it (`docs/redesign-2026-11.md`,
+"Rollback"). Nothing in the redesign migrates data.
 
 ## <a id="d22"></a>D22 — Videos come from a committed archive, synced by a keyless script
 
@@ -493,6 +495,8 @@ site with no manual step, including renames, new thumbnails, deletions and priva
 - **Unclear availability keeps the video.** oEmbed's 401/403 means "private" or "public with
   embedding off". That answer alone never removes anything: the sync asks the video's own page,
   and if that does not answer clearly either, the video stays and the run finishes as `attention`.
+  Since 2026-11-30 the same holds after oEmbed's 404/400: a bot check, sign-in wall or unreadable
+  page keeps the video. Only the video's own page saying "private" or "unavailable" counts.
 - **Off until switched on.** The workflow runs only when `VIDEO_SYNC_ENABLED` is exactly `true`,
   so the website launch and the automation are separate steps. Roll back = switch it off first.
 - **Least privilege.** The workflow's own `permissions:` block (`contents: write`,
@@ -502,7 +506,7 @@ site with no manual step, including renames, new thumbnails, deletions and priva
 client-side embed of the channel (nothing for crawlers, requests to YouTube on every visit); the
 Data API as a requirement (a credential to rotate for no gain at this channel size).
 
-## <a id="d23"></a>D23 — Writing is one dated list; projects show only assigned pictures
+## <a id="d23"></a>D23 — Writing is one dated list; project cards are text-only
 
 **Context (2026-11-30).** Ken's review of the redesign preview found the homepage's "recent
 writing" was not his three most recent pieces, his new Forbes article had nowhere to go, and
@@ -521,6 +525,9 @@ project cards were borrowing YouTube thumbnails now that Videos is its own secti
 - **Forbes is described as membership and contribution.** "Forbes Business Council member and
   contributor"; never coverage. The Forbes.com author page was verified and added to
   `personKenAshe.sameAs` (the only change to that record; mirror it on luckydomains.io, D9).
+- **Project cards are text-only, everywhere** (Ken's final correction): the homepage, `/building/`
+  and "Smaller builds" use one card with no picture, whatever the record has. The listing is
+  consistent; project pages carry the visuals. Existing image assets and `image` fields stay.
 - **A project's picture is the `image` in its record or nothing.** The related video stays related
   (`video`), and ordinary project pages show it as one compact link (`RelatedVideo.astro`) to its
   entry on `/videos/`. Pages keep a player only where the video is the project (Returning Your

@@ -195,7 +195,7 @@ export const projects: Project[] = [
     dek: 'An agent with one job: pitch Lucky Domains to prospective clients. Built in an afternoon, pitched a real target live.',
     summary: "An AI agent with one job: pitch Lucky Domains to possible clients. I built it in an afternoon and tried it live on a real target.",
     stack: ['HyperAgent', 'Airtable', 'Claude Opus 4.8'],
-    footer: ['June 2026', 'Agent Battle Night', 'NY Tech Week'],
+    footer: ['Jun 2026', 'Agent Battle Night', 'NY Tech Week'],
     link: '/building/sir-pitches-a-lot/',
   },
   {

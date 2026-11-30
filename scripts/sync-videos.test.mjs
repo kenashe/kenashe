@@ -55,7 +55,10 @@ const server = http.createServer((req, res) => {
     const v = yt.videos.find((x) => x.id === u.searchParams.get('v'));
     if (yt.watch === 'down') return send(503);
     const page = (status) => send(200, `<html><script>var ytInitialPlayerResponse = {"responseContext":{},"playabilityStatus":${JSON.stringify(status)},"x":1};</script></html>`, 'text/html');
+    if (yt.watch === 'gone') return page({ status: 'ERROR', reason: 'This video is unavailable' });
     if (yt.watch === 'bot') return page({ status: 'LOGIN_REQUIRED', reason: 'Sign in to confirm you’re not a bot' });
+    if (yt.watch === 'blank') return send(200, '<html><body>Before you continue to YouTube</body></html>', 'text/html'); // consent page: no player data
+    if (yt.watch === 'wall') return page({ status: 'LOGIN_REQUIRED' }); // a sign-in wall that gives no reason
     if (!v || v.state === 'deleted') return page({ status: 'ERROR', reason: 'This video is unavailable' });
     if (v.state === 'private') return page({ status: 'LOGIN_REQUIRED', messages: ['This is a private video. Please sign in to verify that you may see it.'] });
     return page({ status: 'OK', playableInEmbed: v.embed });
@@ -268,12 +271,19 @@ test('sync 10 · temporary failures never remove a valid video', async () => {
 
 test('sync 11 · if a large share of the archive looks gone at once, nothing is removed and the run asks for a look', async () => {
   const s = scratch(); await grown(s, 30);
-  // YouTube starts answering "not found" for every older video (a block or an outage that looks like deletion).
+  // YouTube starts answering "not found" for every older video and shows its bot check on their pages
+  // (a block that looks like deletion). Nothing confirms they are gone, so no removal even starts.
   for (const n of range(1, 15)) yt.oembed[vid(n)] = 404; yt.watch = 'bot';
   await sync(s); let r = await sync(s);
+  assert.equal(r.outcome, 'attention'); assert.deepEqual(r.removed, []); assert.deepEqual(r.unavailable, []); assert.equal(r.unsure.length, 15); assert.equal(r.public, 30);
+  yt.oembed = {}; yt.watch = 'ok'; r = await sync(s); assert.equal(r.outcome, 'ok'); assert.equal(r.public, 30); assert.ok(archiveOf(s).every((v) => !v.unavailable && !v.unsure));
+  // The stronger case: the videos' own pages say "unavailable" too, for half the archive at once
+  // (an outage on YouTube's side that reads exactly like deletion). The mass-removal guard holds.
+  for (const n of range(1, 15)) yt.oembed[vid(n)] = 404; yt.watch = 'gone';
+  await sync(s); r = await sync(s);
   assert.equal(r.outcome, 'attention'); assert.deepEqual(r.removed, []); assert.equal(r.public, 30); assert.match(r.notes.join(' '), /Nothing was removed/);
   r = await sync(s); assert.deepEqual(r.removed, [], 'it keeps holding'); assert.equal(r.outcome, 'attention');
-  yt.oembed = {}; r = await sync(s); assert.equal(r.outcome, 'ok'); assert.equal(r.public, 30); assert.ok(archiveOf(s).every((v) => !v.unavailable));
+  yt.oembed = {}; yt.watch = 'ok'; r = await sync(s); assert.equal(r.outcome, 'ok'); assert.equal(r.public, 30); assert.ok(archiveOf(s).every((v) => !v.unavailable));
   // A real clean-out can be confirmed on purpose.
   for (const n of range(1, 15)) set(n, { state: 'deleted' });
   await sync(s); await sync(s); r = await sync(s, ['--allow-mass-removal']);
@@ -407,4 +417,38 @@ test('sync 17 · the exclusion list keeps a public video off the site, and no la
   // No list at all is the same as an empty one.
   rmSync(s.exclusions); r = await sync(s); assert.equal(r.outcome, 'ok'); assert.equal(r.public, 7);
   done(s);
+});
+
+test('sync 18 · “no such video” (HTTP 404 or 400) followed by a bot check or an unreadable page never removes a video', async () => {
+  for (const code of [404, 400]) {
+    const s = scratch(); await grown(s, 20);
+    // Video 3 is older than the feeds reach and perfectly public. YouTube's lookup wrongly answers
+    // "no such video" for it, and the video's own page shows the bot check instead of the video.
+    yt.oembed[vid(3)] = code; yt.watch = 'bot';
+    let r;
+    for (let i = 0; i < 6; i++) {
+      r = await sync(s);
+      assert.deepEqual(r.removed, [], `HTTP ${code} + bot check: nothing removed (run ${i + 1})`); assert.deepEqual(r.unavailable, [], 'and no removal is started');
+      assert.deepEqual(r.unsure, [vid(3)]); assert.equal(r.outcome, 'attention', 'the run asks for a look'); assert.ok(onSite(s).includes(vid(3))); assert.equal(r.public, 20);
+    }
+    assert.equal(rec(s, 3).status, 'public'); assert.equal(rec(s, 3).unavailable, undefined); assert.ok(rec(s, 3).unsure.reason.includes(`HTTP ${code}`));
+    assert.ok(existsSync(join(s.thumbs, `${vid(3)}.jpg`)), 'its picture is kept'); assert.equal(r.changed, false, 'recorded once, not on every run');
+    // The same when the page cannot be read at all: an error status, a page with no player data, and a sign-in wall that gives no reason.
+    yt.watch = 'down'; r = await sync(s); assert.deepEqual(r.removed, []); assert.deepEqual(r.unsure, [vid(3)]);
+    yt.watch = 'blank'; r = await sync(s); assert.deepEqual(r.removed, []); assert.deepEqual(r.unsure, [vid(3)]);
+    yt.watch = 'wall'; r = await sync(s); assert.deepEqual(r.removed, []); assert.deepEqual(r.unsure, [vid(3)]); assert.deepEqual(r.unavailable, []);
+    // A video that really was deleted, seen through the bot check: also kept and flagged. Conservative on purpose.
+    yt.watch = 'bot'; set(4, { state: 'deleted' }); for (let i = 0; i < 3; i++) r = await sync(s);
+    assert.deepEqual(r.removed, []); assert.deepEqual(r.unsure.sort(), [vid(3), vid(4)]); assert.equal(r.public, 20);
+    // A removal already in progress is cancelled by an unclear answer, not completed by it.
+    yt.watch = 'ok'; set(5, { state: 'deleted' }); r = await sync(s); assert.ok(r.unavailable.some((u) => u.startsWith(vid(5)) && /first report/.test(u)));
+    yt.watch = 'bot'; r = await sync(s); assert.deepEqual(r.removed, []); assert.equal(rec(s, 5).unavailable, undefined); assert.ok(onSite(s).includes(vid(5)));
+    // Once the video's page answers clearly, each is settled: 3 is public again without anyone touching it; 4 and 5 go after two confirmations.
+    yt.watch = 'ok'; delete yt.oembed[vid(3)]; r = await sync(s);
+    assert.equal(rec(s, 3).unsure, undefined); assert.deepEqual(r.unsure, []); assert.equal(r.removed.length, 0);
+    r = await sync(s); assert.deepEqual(r.removed.sort(), [`${vid(4)} (deleted or not found)`, `${vid(5)} (deleted or not found)`]); assert.ok(onSite(s).includes(vid(3))); assert.equal(r.public, 18);
+    // History is kept: the removed videos still have their records.
+    assert.equal(rec(s, 4).status, 'removed'); assert.equal(archiveOf(s).length, 20);
+    done(s);
+  }
 });
