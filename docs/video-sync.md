@@ -45,9 +45,10 @@ archive that somehow contains a duplicate is repaired on the next run.
 
 ## Timing
 
-Every 30 minutes (`7,37 * * * *`), plus `--all` daily at 09:52 UTC. GitHub's scheduler can run a few
-minutes late under load. From a change on YouTube to the live site: up to ~30 minutes for the sync,
-plus the Vercel build (about 10 minutes). A removal takes one run longer because it must be confirmed.
+Asked for every 30 minutes (`7,37 * * * *`), plus `--all` daily at 09:52 UTC. GitHub starts
+scheduled runs late and can skip them (see "About the schedule" below), so from a change on YouTube
+to the live site is the wait for the next run that actually starts, plus the Vercel build (about
+10 minutes). A manual run removes the wait. A removal takes one run longer because it must be confirmed.
 
 ## How it decides a video is gone
 
@@ -117,14 +118,26 @@ The workflow is deployed. Its operational state is controlled by the repository 
 `VIDEO_SYNC_ENABLED` is exactly `true`. With no variable, or any other value, scheduled runs are
 skipped and nothing is committed. This keeps the website launch and the automation separate.
 
-1. Launch the website first and check it (`docs/redesign-2026-11.md`, "Deployment").
-2. Optional rehearsal: Actions → Video sync → Run workflow with **"Report only"** ticked. Allowed
-   while the sync is off; it changes nothing.
-3. Settings → Secrets and variables → Actions → Variables → New repository variable:
-   `VIDEO_SYNC_ENABLED` = `true`.
-4. Actions → Video sync → Run workflow (nothing ticked). Read the summary.
-5. Watch for two scheduled runs (about :07 and :37 past the hour), then for the first run that
-   commits a real change and the Vercel deployment that follows it.
+The website is live and checked (December 1, 2026), so only these steps remain. All are done in the
+browser at https://github.com/kenashe/kenashe, signed in as the repository's owner.
+
+1. Optional rehearsal: **Actions** → **Video sync** (left column) → **Run workflow** → tick
+   **"Report only; commit nothing"** → **Run workflow**. Allowed while the sync is off; it changes
+   nothing.
+2. **Settings** → **Secrets and variables** → **Actions** → the **Variables** tab →
+   **New repository variable**. Name: `VIDEO_SYNC_ENABLED`. Value: `true` (lower case, nothing
+   else). **Add variable**. It is a *variable*, not a secret.
+3. **Actions** → **Video sync** → **Run workflow** → branch `master`, nothing ticked →
+   **Run workflow**. Open the run and read its **Summary**.
+4. Watch for two scheduled runs, then for the first run that commits a real change and the Vercel
+   deployment that follows it.
+
+**About the schedule.** The workflow asks for a run at :07 and :37 past every hour and once a day
+at 09:52 UTC. GitHub does not promise to honour a schedule on time, and on this repository it has
+not: in the first 17 hours after the workflow reached `master`, only the daily run started (17
+minutes late) and none of the half-hourly ones, and the Digest's daily run used to start six to ten
+hours late. Expect gaps. Once the variable is `true`, a manual run (step 3) always works and does
+what a half-hourly run does; tick "Also re-check thumbnails of older videos" for the daily one.
 
 ### Checking it after switching on
 
@@ -134,7 +147,7 @@ skipped and nothing is committed. This keeps the website launch and the automati
 | What it committed | `master` history | Nothing, or one "videos: …" commit authored by Ken Ashe touching only `src/data/videos.json` and `src/assets/videos/` |
 | The deployment | Vercel → Deployments | A production deployment for that commit, assigned to kenashe.ai |
 | The site | https://kenashe.ai/videos/ | Same videos as before plus anything new; every picture loads |
-| The schedule | Actions → Video sync | Two runs in a row start by themselves (about :07 and :37) and finish green |
+| The schedule | Actions → Video sync | Two runs start by themselves and finish green. They may be late or skip slots (see "About the schedule") |
 | Nothing flagged | Issues | No open "Video sync needs a look" issue |
 
 If a run finishes as `attention`, read its summary before doing anything: it names each video and
@@ -152,7 +165,8 @@ says why. Nothing has been removed in that case.
    To force it: set its `status` back to `public` in `src/data/videos.json` and remove its
    `removedAt` and `removedReason`, then run `node scripts/sync-videos.mjs --all` to fetch its picture.
 
-**Switch it off before any rollback of the website** (`docs/redesign-2026-11.md`, "Rollback").
+**Switch it off before any rollback of the website** (`docs/restoration-2026-12.md` for the look,
+`docs/redesign-2026-11.md`, "Rollback", for the redesign itself).
 
 **Nothing else is required.** No API key, no secret, no paid service, and **no change to the
 repository's Actions permissions**. The workflow asks for exactly two permissions for itself,
@@ -190,7 +204,7 @@ Optional:
 `attention` means a person should decide:
 
 - **Many videos looked unavailable at once.** If you really did remove them: Actions → Video sync →
-  Run workflow, tick "allow mass removal". Otherwise wait: it clears when YouTube answers normally.
+  Run workflow, tick "I really did remove many videos: allow the removal the sync is holding back". Otherwise wait: it clears when YouTube answers normally.
 - **YouTube would not say whether a video is still public** (the summary names it). It is still on
   the site. If you made it private, add it to `src/data/video-exclusions.json`. If it is public
   with embedding switched off, allow embedding on YouTube or add a `YOUTUBE_API_KEY`.
@@ -202,10 +216,10 @@ Optional:
 npm run sync:videos                 # the ordinary run
 node scripts/sync-videos.mjs --all  # also re-check older thumbnails
 node scripts/sync-videos.mjs --dry-run   # report only, write nothing
-npm test                            # includes the 17 sync tests
+npm test                            # includes the 18 sync tests
 ```
 
-- **Run it now:** Actions → Video sync → Run workflow (tick "all" to refresh older thumbnails).
+- **Run it now:** Actions → Video sync → Run workflow (tick "Also re-check thumbnails of older videos" to refresh older thumbnails).
 - **Reword a title or description for the site only:** `corrections` in `src/data/home.ts`.
 - **Hide a video from the homepage:** `hide` in `src/data/home.ts`. It stays on `/videos/`.
 - **Take a video off the site while keeping it public on YouTube:** add it to

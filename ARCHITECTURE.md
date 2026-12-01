@@ -36,13 +36,17 @@ Notable routes:
 |---|---|---|
 | `/blog/[...slug]` | `src/pages/blog/[...slug].astro` → `layouts/BlogPost.astro` | posts |
 | `/topics/` + `/topics/[slug]` | `src/data/topics.ts` | the four beachhead hubs (see PRODUCT.md) |
-| `/building/` | `src/data/building-cards.ts` | project cards |
+| `/building/` | `src/data/builds.ts` (+ `building-cards.ts`) | Projects: one receipt card per project |
+| `/videos/` | `src/data/videos.json` | full-length videos and Shorts from the sync archive |
+| `/writing/` | `src/data/writing.ts` | essays and articles published elsewhere |
 | `/llms.txt`, `/llms-full.txt` | generated | LLM-oriented site summary |
 | `/robots.txt` | generated | explicitly AI-crawler-friendly |
 
-### Projects, videos and the homepage (2026-11 redesign)
+### Projects, videos and the homepage
 
-One record per item, and one module that decides what the homepage shows:
+Added by the 2026-11 redesign and unchanged by the restoration of the original look (D24), which
+replaced only how the pages are drawn. One record per item, and one module that decides what the
+homepage shows:
 
 - `src/data/builds.ts` — projects. `title` (card title), `summary` (plain-English line used on
   every card), optional `link` (write-up), `video` (YouTube id) and `image` (an authentic picture
@@ -55,8 +59,8 @@ One record per item, and one module that decides what the homepage shows:
   ([docs/video-sync.md](docs/video-sync.md)). The build never contacts YouTube.
 - `src/data/home.ts` — optional homepage choices: `featured`, `homeProjects`, `hide`, `corrections`.
 - `src/lib/site-model.ts` — pure functions: builds the items, relates a project or essay to its
-  video, and picks the featured piece, three projects, three videos and three essays with no
-  repeats. Automatic featured piece = newest full-length video ("Latest video"); a pinned piece is
+  video, and picks the featured piece, three projects and three videos with no repeats, and the
+  three most recently published pieces of writing. Automatic featured piece = newest full-length video ("Latest video"); a pinned piece is
   "Featured …". Choices that cannot be honoured are skipped with a `[site]` build-log message.
 - `src/lib/site.ts` feeds it the real records; `src/lib/images.ts` resolves pictures through
   astro:assets. Project cards are `src/components/BuildCard.astro` (the original receipt), writing
@@ -335,7 +339,9 @@ so agents edit the template and a human copies it across. If the two differ,
 > `pipeline/ci/pipeline.yml` over `.github/workflows/pipeline.yml` to activate it in CI.
 
 - Gate: repo **variable** `PIPELINE_ENABLED` must equal `true`.
-- `schedule` → **live**; `workflow_dispatch` → dropdown, default **shadow**.
+- `schedule` → **live**; `workflow_dispatch` → dropdown, default **shadow**. **Paused since
+  2026-11:** the `schedule` block in the workflow file is commented out, so nothing publishes
+  daily until Ken approves restoring it.
 - Modes: `live` (`npm run run:once`), `shadow` (`run:shadow`), `backfill`.
 - Concurrency group `content-pipeline`, no cancel-in-progress.
 

@@ -50,8 +50,8 @@ plainly, and treat the next deploy as the real verification.
 | Change voice/format | `pipeline/src/prompts.ts` | mirror the rules in [PRODUCT.md](PRODUCT.md) |
 | Change pillar cadence/tuning | `pipeline/config/deepdive.json` | `force` is shadow-only by design |
 | Swap a model | `config.ts` → `MODELS` | verify account access first → [D4](DECISIONS.md#d4) |
-| Pause everything | repo variable `PIPELINE_ENABLED=false` | no code change, no revert |
-| Add a project | one record in `src/data/builds.ts` | it appears on `/building/` (labelled Projects), is eligible for the homepage, and joins the next-project links. A write-up page (`src/pages/building/<slug>.astro` + `link`) and a picture (`image`) are optional → [docs/redesign-2026-11.md](docs/redesign-2026-11.md) |
+| Pause everything | repo variable `PIPELINE_ENABLED=false` | no code change, no revert. **Paused since 2026-11:** the daily schedule in `.github/workflows/pipeline.yml` is commented out; do not restore it without Ken's approval |
+| Add a project | one record in `src/data/builds.ts` | it appears on `/building/` (labelled Projects), is eligible for the homepage, and joins the next-project links. A write-up page (`src/pages/building/<slug>.astro` + `link`) is optional; cards never show a picture → [docs/content-maintenance.md](docs/content-maintenance.md) |
 | Feature something / choose homepage projects / hide an item | `src/data/home.ts` | optional; an invalid choice is skipped with a build-log message, never a broken link |
 | Add an article published elsewhere (Forbes, HackerNoon…) | one record in `externalArticles`, `src/data/writing.ts` | Feeds the homepage, `/writing/` and the Newsroom's Bylines → [docs/external-articles.md](docs/external-articles.md). Never hand-write a byline into the Newsroom page |
 | Publish a video | nothing: upload to YouTube | `scripts/sync-videos.mjs` + the Video sync workflow → [docs/video-sync.md](docs/video-sync.md). Never edit `src/data/videos.json` by hand. To keep a public video off the site, add it to `src/data/video-exclusions.json` |
@@ -113,7 +113,7 @@ has no image at all (that essay is listed text-only, with no empty box). Treat t
 a publishing defect to fix, not a state to leave. Rules are unit-tested:
 `node --experimental-strip-types --test src/data/writing-image-rules.test.ts`.
 
-## The site's look (restored 2026-11-30, D24)
+## The site's look (original look, restored in production 2026-12-01, D24)
 
 - **The original design is the reference** (production before the redesign, `8b35b45`): warm-dark
   palette with the amber accent, Bricolage Grotesque / Hanken Grotesk / JetBrains Mono, the
@@ -141,6 +141,7 @@ a publishing defect to fix, not a state to leave. Rules are unit-tested:
   no summary. The technology tags, status badge and ship date keep the builder's detail.
 - Readability floor on every page: 14px text, 44px tap targets, WCAG AA contrast.
   `npm test` covers the rules; the browser checks are described in `docs/redesign-2026-11.md`.
+- Production state, what was kept and the rollback: `docs/restoration-2026-12.md`.
 
 ## Image assets: current vs archive
 
