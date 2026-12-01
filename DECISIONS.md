@@ -539,3 +539,27 @@ project cards were borrowing YouTube thumbnails now that Videos is its own secti
 **Not chosen.** A separate homepage list for writing (one more thing to maintain); moving essays
 into a content collection (touches `src/content.config.ts`, D15); hiding the overflowing name
 behind the portrait; decorative placeholders for projects without pictures.
+
+## <a id="d24"></a>D24 — The original look returns; the redesign's features stay
+
+**Context (2026-11-30).** After seeing the creator-site redesign (D21–D23) in production, Ken
+preferred the original site's aesthetic: it felt like the site of someone actively building with
+technology, while the redesign read as a conventional personal-branding site.
+
+**Decision.** Restore the visual layer of production before the redesign (`8b35b45`) on top of
+current production, selectively, not by reverting `40f9a11`:
+- Back: the original `global.css` tokens and fonts, `Header.astro` (with its phone menu),
+  `Footer.astro`, `BuildCard.astro` receipts, the homepage composition, the Writing and About
+  layouts, `// build` and `// writing` marks and the amber `//` before project-page headings.
+- Kept: `/videos/` and the sync archive, the shared writing records and recent-writing rule,
+  external articles, Forbes, text-only project cards, related-video links, the four-item navigation
+  with the Digest and Newsroom in the footer, analytics at the end of the body, and the small-screen
+  layout corrections. The approved homepage wording is kept and set in the original style.
+- Changed from the original on purpose: labels below 14px are 14px, and tap targets are 44px.
+  Ken confirmed both, and chose the plain-English `summary` over the technical `dek` on receipt
+  cards and the "next build" link.
+
+Addresses, metadata, structured data, indexing and automation are unchanged (compared page by page
+against production). **Rollback:** revert this change's merge commit; the redesign's look returns.
+The procedure is in [docs/restoration-2026-12.md](docs/restoration-2026-12.md).
+

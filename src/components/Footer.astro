@@ -1,51 +1,270 @@
 ---
-// Site-wide footer. It doubles as the secondary navigation and as internal linking for crawlers:
-// the Newsroom, the Digest archive and its topic hubs, the legal pages and both feeds are linked
-// from every page here, now that the primary navigation carries only the four main sections.
-// Link data comes from consts.ts so the footer cannot drift from the header or the schema.
-import { AUTHOR, NAV, SOCIAL, FOLLOW } from '../consts';
-import { digestLine } from '../utils/digest-status';
+// Site-wide footer. Grouped rather than one flat link row, so it doubles as a secondary
+// navigation surface (and as internal linking for crawlers) instead of a dead end.
+// Link data comes from consts.ts wherever it already exists, so the footer can't drift from
+// the header or the schema: change the email or a profile URL once and this follows.
+import { AUTHOR, SOCIAL } from '../consts';
+import { digestPaused } from '../utils/digest-status';
 
 const year = new Date().getFullYear();
+
+// Email gets its own treatment in the brand column, so it is pulled out of the social row.
 const emailHref = SOCIAL.find((s) => s.label === 'Email')?.href ?? 'mailto:hello@kenashe.ai';
 const emailAddress = emailHref.replace(/^mailto:/, '');
-const github = SOCIAL.find((s) => s.label === 'GitHub');
-const follow = github ? [...FOLLOW, github] : FOLLOW;
+const profiles = SOCIAL.filter((s) => s.label !== 'Email');
+
+// Grouped to mirror the site hierarchy: what Ken Ashe makes (Explore), who he is and how to
+// cover him (About & Press), where else he is (Social), and the legal pages. `external` is
+// optional on every member so destructuring stays valid.
+type FooterLink = { label: string; href: string; external?: boolean };
+// The primary sections first, then the Digest archive (publishing paused; reached from here and from
+// /blog/, not the primary nav) and its topic hubs.
+const exploreLinks: FooterLink[] = [
+  { label: 'Projects', href: '/building/' },
+  { label: 'Videos', href: '/videos/' },
+  { label: 'Writing', href: '/writing/' },
+  { label: digestPaused ? 'Digest (paused)' : 'Digest', href: '/blog/' },
+  { label: 'Digest topics', href: '/topics/' },
+];
+const pressLinks: FooterLink[] = [
+  { label: 'About', href: '/about/' },
+  { label: 'Newsroom', href: '/newsroom/' },
+  { label: 'Media Kit', href: '/newsroom/#media-kit' },
+  { label: 'Work with me', href: '/work/' },
+  { label: 'Lucky Domains', href: 'https://luckydomains.io', external: true },
+];
+const legalLinks: FooterLink[] = [
+  { label: 'Privacy', href: '/privacy/' },
+  { label: 'Terms', href: '/terms/' },
+  { label: 'Disclosure', href: '/disclosure/' },
+];
 ---
 
-<footer class="k-foot k-on-ink">
-  <div class="k-foot-in">
-    <div class="k-foot-id">
-      <a class="k-brand" href="/">{AUTHOR}</a>
-      <p>Making sense of AI. Making things with it.</p>
-      <p><a class="k-foot-mail" href={emailHref}>{emailAddress}</a></p>
+<footer class="site-footer">
+  <div class="inner">
+    <div class="cols">
+      <div class="brand">
+        <p class="identity">
+          <span class="name">{AUTHOR}</span>
+          <span class="sep" aria-hidden="true">·</span>AI creator and builder
+          <span class="sep" aria-hidden="true">·</span>CPA
+          <span class="sep" aria-hidden="true">·</span>PMP
+        </p>
+        <p class="tagline">Making sense of AI. Making things with it.</p>
+        <a class="email" href={emailHref}>{emailAddress}</a>
+      </div>
+
+      <nav class="group" aria-labelledby="ft-explore">
+        <p class="group-title" id="ft-explore">Explore</p>
+        <ul>
+          {
+            exploreLinks.map(({ label, href, external }) => (
+              <li>
+                <a
+                  href={href}
+                  target={external ? '_blank' : undefined}
+                  rel={external ? 'noopener' : undefined}
+                >
+                  {label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+
+      <nav class="group" aria-labelledby="ft-press">
+        <p class="group-title" id="ft-press">About &amp; Press</p>
+        <ul>
+          {
+            pressLinks.map(({ label, href, external }) => (
+              <li>
+                <a
+                  href={href}
+                  target={external ? '_blank' : undefined}
+                  rel={external ? 'noopener' : undefined}
+                >
+                  {label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
+
+      <nav class="group" aria-labelledby="ft-social">
+        <p class="group-title" id="ft-social">Social</p>
+        <ul>
+          {
+            profiles.map(({ label, href }) => (
+              <li>
+                <a href={href} target="_blank" rel="me noopener">
+                  {label}
+                </a>
+              </li>
+            ))
+          }
+          <li><a href="/writing/rss.xml">Writing RSS</a></li>
+          <li><a href="/rss.xml">Digest RSS</a></li>
+        </ul>
+      </nav>
+
+      <nav class="group" aria-labelledby="ft-legal">
+        <p class="group-title" id="ft-legal">Legal</p>
+        <ul>
+          {
+            legalLinks.map(({ label, href }) => (
+              <li>
+                <a href={href}>{label}</a>
+              </li>
+            ))
+          }
+        </ul>
+      </nav>
     </div>
-    <nav aria-labelledby="ft-site">
-      <h2 id="ft-site">Site</h2>
-      {NAV.map(({ label, href }) => <a href={href}>{label}</a>)}
-    </nav>
-    <nav aria-labelledby="ft-follow">
-      <h2 id="ft-follow">Follow</h2>
-      {follow.map(({ label, href }) => <a href={href} rel="me noopener">{label} <span class="k-arr" aria-hidden="true">↗</span></a>)}
-    </nav>
-    <nav aria-labelledby="ft-more">
-      <h2 id="ft-more">More</h2>
-      <a href="/newsroom/">Newsroom</a>
-      <a href="/newsroom/#media-kit">Media kit</a>
-      <a href="/blog/">Digest</a>
-      <p class="k-foot-note">{digestLine}</p>
-      <a href="/topics/">Digest topics</a>
-      <a href="/work/">Work with me</a>
-      <a href="https://luckydomains.io" rel="noopener">Lucky Domains <span class="k-arr" aria-hidden="true">↗</span></a>
-      <p class="k-foot-note">Digital presence studio.</p>
-    </nav>
+
+    <div class="bottom">
+      <p class="copy">
+        <span aria-hidden="true">©</span>&nbsp;{year}&nbsp;{AUTHOR}
+        <span class="sep" aria-hidden="true">·</span>Built with AI in public
+      </p>
+    </div>
   </div>
-  <p class="k-foot-legal">
-    <span><span aria-hidden="true">©</span> {year} {AUTHOR}</span>
-    <a href="/privacy/">Privacy</a>
-    <a href="/terms/">Terms</a>
-    <a href="/disclosure/">Disclosure</a>
-    <a href="/writing/rss.xml">Writing RSS</a>
-    <a href="/rss.xml">Digest RSS</a>
-  </p>
 </footer>
+
+<style>
+  .site-footer {
+    margin-top: 6rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .inner {
+    max-width: var(--content-width);
+    margin: 0 auto;
+    padding: 3rem 1.5rem 1.75rem;
+  }
+
+  /* Brand column is wider than the three link groups. */
+  .cols {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr 1fr 1fr 1fr;
+    gap: 2.5rem 2rem;
+    align-items: start;
+  }
+
+  /* --- brand --- */
+  .identity {
+    margin: 0 0 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .identity .name {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .sep {
+    padding: 0 0.4rem;
+    color: var(--accent);
+  }
+  .tagline {
+    margin: 0 0 0.9rem;
+    max-width: 26rem;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+  .email {
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    color: var(--accent);
+    /* Underlined as before; 44px tall to tap. */
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, var(--accent) 40%, transparent);
+    text-underline-offset: 4px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -0.6rem;
+    transition: text-decoration-color 150ms ease;
+  }
+  .email:hover {
+    border-bottom-color: var(--accent);
+  }
+
+  /* --- link groups --- */
+  .group-title {
+    margin: 0 0 0.85rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--fg);
+  }
+  .group ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0;
+  }
+  .group a {
+    /* 44px to tap; the list keeps the original's rhythm. */
+    min-width: 44px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    color: var(--muted);
+    text-decoration: none;
+    transition: color 150ms ease;
+  }
+  .group a:hover {
+    color: var(--accent);
+  }
+
+  /* --- bottom bar --- */
+  .bottom {
+    margin-top: 2.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+  }
+  .copy {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+  }
+
+  /* Tablet: brand takes its own row, the three groups share the row below. */
+  @media (max-width: 900px) {
+    .cols {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .brand {
+      grid-column: 1 / -1;
+    }
+  }
+
+  /* Mobile: stack everything. */
+  @media (max-width: 560px) {
+    .inner {
+      padding: 2.25rem 1.25rem 1.5rem;
+    }
+    .cols {
+      grid-template-columns: 1fr;
+      gap: 1.75rem;
+    }
+    .group ul {
+      gap: 0;
+    }
+    .bottom {
+      margin-top: 1.75rem;
+    }
+  }
+</style>

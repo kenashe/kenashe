@@ -194,6 +194,10 @@ Two separate stages. The second starts only when the first has been checked. Onl
 
 ## Rollback
 
+> Since December 1, 2026 the original look is restored on top of this redesign (D24). To undo
+> only that, use [restoration-2026-12.md](restoration-2026-12.md). The steps below undo the redesign
+> itself and now require reverting the restoration's merge first.
+
 **Always switch the video sync off first.** Otherwise it can commit to `master` in the middle of a
 rollback, which starts a new deployment of the very code being rolled back and can collide with
 the revert.
