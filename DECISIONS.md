@@ -561,4 +561,5 @@ current production, selectively, not by reverting `40f9a11`:
 
 Addresses, metadata, structured data, indexing and automation are unchanged (compared page by page
 against production). **Rollback:** revert this change's merge commit; the redesign's look returns.
+The procedure is in [docs/restoration-2026-12.md](docs/restoration-2026-12.md).
 
