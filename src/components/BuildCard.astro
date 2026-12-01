@@ -16,11 +16,12 @@ const { project: p } = Astro.props;
       {p.status}
     </span>
   </div>
-  <p class="receipt-dek">{p.dek}</p>
+  <p class="receipt-dek">{p.summary || p.dek}</p>
   <ul class="receipt-stack" aria-label="Stack">
     {p.stack.map((s) => <li>{s}</li>)}
   </ul>
   <footer class="receipt-foot">
+    <span class="receipt-metas"><span class="receipt-metas-in">
     {
       p.footer ? (
         p.footer.map((item, i) => (
@@ -35,8 +36,10 @@ const { project: p } = Astro.props;
         ))
       ) : (
         <>
-          <span class="receipt-meta">
-            <span class="receipt-meta-key">Shipped</span> {p.shippedAt}
+          <span class="receipt-pair">
+            <span class="receipt-meta">
+              <span class="receipt-meta-key">Shipped</span> {p.shippedAt}
+            </span>
           </span>
           {p.metric && (
             <span class="receipt-pair">
@@ -49,6 +52,7 @@ const { project: p } = Astro.props;
         </>
       )
     }
+    </span></span>
     {
       p.link && (
         <a class="receipt-link" href={p.link}>
@@ -79,8 +83,14 @@ const { project: p } = Astro.props;
     justify-content: space-between;
     gap: 1rem;
     margin-bottom: 0.65rem;
+    /* On the narrowest phones a long first word cannot share a line with the badge:
+       the badge moves above the title instead of pushing the card wider. */
+    flex-wrap: wrap-reverse;
+    row-gap: 0.5rem;
   }
   .receipt-title {
+    flex: 1 1 9ch;
+    min-width: 0;
     font-family: var(--font-display);
     font-size: clamp(1.25rem, 2.4vw, 1.625rem);
     font-weight: 700;
@@ -134,6 +144,7 @@ const { project: p } = Astro.props;
     color: var(--fg);
     margin: 0 0 1.25rem;
     max-width: 44rem;
+    text-wrap: pretty;
   }
   .receipt-stack {
     list-style: none;
@@ -179,18 +190,40 @@ const { project: p } = Astro.props;
     font-size: 0.875rem;
   }
   /* Detail-page CTA: pushed to the right edge of the footer row. */
-  /* A separator stays with the item after it, so a line never ends on a lone "·". */
-  .receipt-pair {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 0.6rem;
-    max-width: 100%;
+  /* The "·" sits in the space before each item. When an item wraps to a new line, its "·" falls
+     outside the clipped edge, so a line never starts or ends with a lone separator. */
+  .receipt-metas {
+    overflow: hidden;
     min-width: 0;
+    max-width: 100%;
+  }
+  .receipt-metas-in {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    row-gap: 0.35rem;
+    margin-left: -1.75rem;
+  }
+  .receipt-pair {
+    position: relative;
+    padding-left: 1.75rem;
+    min-width: 0;
+    /* The same type as the item, so the "·" sits on the item's line. */
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+  }
+  .receipt-pair > .receipt-meta-sep {
+    /* A block the height of the line, so the dot is centred on the item's line. */
+    display: block;
+    position: absolute;
+    left: 0.6rem;
+    top: 0;
   }
   .receipt-link {
     /* 44px tall to tap, without making the footer row taller. */
     display: inline-flex;
     align-items: center;
+    gap: 0.6em;
     min-height: 44px;
     margin-block: -0.75rem;
     margin-left: auto;
@@ -206,8 +239,11 @@ const { project: p } = Astro.props;
   .receipt-link:hover {
     opacity: 0.8;
   }
+  .receipt-link:focus-visible {
+    outline-offset: 0;
+  }
   /* On a phone the link takes its own line, right-aligned, as the original did at its smaller size. */
-  @media (max-width: 639px) {
+  @media (max-width: 699px) {
     .receipt-link {
       flex-basis: 100%;
       justify-content: flex-end;

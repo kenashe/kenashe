@@ -439,6 +439,7 @@ test('restored design: the original palette, type, header, receipts and marks; t
     assert.ok(css.includes(t), `original token ${t}`);
   for (const f of ['bricolage-grotesque/wght.css', 'hanken-grotesk/wght.css', 'jetbrains-mono/wght.css']) assert.ok(css.includes(f), f);
   assert.ok(!/--mint|--ink|k-hero|k-on-ink/.test(css), 'no redesign palette or hero rules remain');
+  assert.ok(read('src/components/BuildCard.astro').includes('{p.summary || p.dek}'), 'receipts describe a project in plain English');
   const header = read('src/components/Header.astro');
   assert.ok(header.includes("<span class=\"name\">ken ashe</span>") && header.includes('NAV.map'), 'the { ken ashe } wordmark, with the navigation from consts.ts');
   const home = read('src/pages/index.astro');

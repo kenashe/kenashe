@@ -556,6 +556,8 @@ current production, selectively, not by reverting `40f9a11`:
   with the Digest and Newsroom in the footer, analytics at the end of the body, and the small-screen
   layout corrections. The approved homepage wording is kept and set in the original style.
 - Changed from the original on purpose: labels below 14px are 14px, and tap targets are 44px.
+  Ken confirmed both, and chose the plain-English `summary` over the technical `dek` on receipt
+  cards and the "next build" link.
 
 Addresses, metadata, structured data, indexing and automation are unchanged (compared page by page
 against production). **Rollback:** revert this change's merge commit; the redesign's look returns.

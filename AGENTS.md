@@ -136,6 +136,9 @@ a publishing defect to fix, not a state to leave. Rules are unit-tested:
   card (`src/components/BuildCard.astro`) on the homepage and `/building/`, and the "next build"
   link on project pages, never show pictures, video thumbnails, cover art or placeholders. Rich
   visuals belong on the project's own page.
+- **Project cards speak plain English** (Ken, Nov 30, 2026): the receipt shows the project's
+  `summary` from `src/data/builds.ts`, falling back to the technical `dek` only when a project has
+  no summary. The technology tags, status badge and ship date keep the builder's detail.
 - Readability floor on every page: 14px text, 44px tap targets, WCAG AA contrast.
   `npm test` covers the rules; the browser checks are described in `docs/redesign-2026-11.md`.
 
