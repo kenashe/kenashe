@@ -113,14 +113,18 @@ has no image at all (that essay is listed text-only, with no empty box). Treat t
 a publishing defect to fix, not a state to leave. Rules are unit-tested:
 `node --experimental-strip-types --test src/data/writing-image-rules.test.ts`.
 
-## The creator-site design (2026-11)
+## The site's look (restored 2026-11-30, D24)
 
-- Palette and fonts are tokens in `src/styles/global.css` (`--bg`, `--fg`, `--muted`, `--accent`,
-  `--surface`, `--border`). Reading surfaces are light; `.k-on-ink` re-points the same tokens for
-  the graphite areas. Write page styles against the tokens, never hex values, and every page takes
-  the palette. The mint (`--mint`) is for graphite surfaces; on light surfaces use `--accent` (teal).
-- Classes prefixed `k-` are the redesign's shared styles (also in `global.css`). The prefix keeps
-  them clear of Tailwind utilities and of page-scoped styles. Do not reuse unprefixed names there.
+- **The original design is the reference** (production before the redesign, `8b35b45`): warm-dark
+  palette with the amber accent, Bricolage Grotesque / Hanken Grotesk / JetBrains Mono, the
+  `{ ken ashe }` header, "receipt" project cards, `// section` marks. Ken prefers it to the
+  graphite/mint redesign; new pages and components follow it. No new design system.
+- Palette and fonts are tokens in `src/styles/global.css` (`--bg`, `--surface`, `--border`, `--fg`,
+  `--muted`, `--accent`, `--accent-2` for LIVE). Write page styles against the tokens, never hex.
+- Page pattern: `<p class="page-mark" aria-hidden="true">// section</p>`, a display `h1`, a muted
+  tagline; homepage-style sections use a small uppercase mono head over a rule (`.block-head`).
+- The video components in `src/components/site/` keep their `k-` class names (the player script in
+  `BaseLayout.astro` relies on them); their look is defined at the end of `global.css`.
 - Approved wording (homepage introduction, About lead, Lucky Domains line) is asserted word for
   word in `src/lib/site.test.ts`. Change the test and the copy together, and only when Ken has
   approved new wording.
@@ -128,11 +132,11 @@ a publishing defect to fix, not a state to leave. Rules are unit-tested:
   "AI application builder" although the visible descriptor is "AI creator and builder". That is
   deliberate: the identity change is a separate, coordinated pass across Ken's sites (D9). A test
   pins both records.
-- **Project cards are text-only, everywhere, without exception** (Ken, Nov 30, 2026): no pictures,
-  video thumbnails, cover art or placeholders in `ProjectCard.astro` or any project listing. Rich
-  visuals belong on the project's own page. Project pictures are authentic or absent: a page
-  without one opens with the mint mark (`<Mark />`).
-- Readability floor on the redesigned pages: 14px text, 44px tap targets, WCAG AA contrast.
+- **Project cards are text-only, everywhere, without exception** (Ken, Nov 30, 2026): the receipt
+  card (`src/components/BuildCard.astro`) on the homepage and `/building/`, and the "next build"
+  link on project pages, never show pictures, video thumbnails, cover art or placeholders. Rich
+  visuals belong on the project's own page.
+- Readability floor on every page: 14px text, 44px tap targets, WCAG AA contrast.
   `npm test` covers the rules; the browser checks are described in `docs/redesign-2026-11.md`.
 
 ## Image assets: current vs archive

@@ -59,13 +59,13 @@ One record per item, and one module that decides what the homepage shows:
   repeats. Automatic featured piece = newest full-length video ("Latest video"); a pinned piece is
   "Featured …". Choices that cannot be honoured are skipped with a `[site]` build-log message.
 - `src/lib/site.ts` feeds it the real records; `src/lib/images.ts` resolves pictures through
-  astro:assets; `src/components/site/*` draw the cards.
+  astro:assets. Project cards are `src/components/BuildCard.astro` (the original receipt), writing
+  entries `src/components/EssayEntry.astro`, video cards `src/components/site/*`.
 
 Videos play in place only when chosen (`Player.astro` is a plain link to YouTube; the inline
 script in `BaseLayout.astro` upgrades it), so list pages make no request to YouTube on load.
-The picture transition is CSS cross-document view transitions: a card's picture or mint dot and
-the matching element on its page share a `view-transition-name` (`vtName()` in `site.ts`;
-`EssayFigure`, `<Mark />`, and `data-hero` on a project page's lead figure).
+Since the restoration of the original look (D24) there is no cross-page picture transition: cards
+are text, and the original design had none.
 
 ### Writing essays and their images
 
