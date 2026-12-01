@@ -18,7 +18,7 @@ Where it then appears, by itself:
 
 | Place | What shows |
 |---|---|
-| Homepage, "And to read" | The article, if it is one of your three most recently published pieces |
+| Homepage, "Recent Writing" | The article, if it is one of your three most recently published pieces |
 | Writing (`/writing/`) | A row in date order: "January 15, 2027 · Published in Example Magazine ↗", opening the original |
 | Newsroom → Bylines | Date, publication, title, your description, "Read on Example.com ↗" |
 | Newsroom structured data | An `Article` with you as `author` and the publication as `publisher` |

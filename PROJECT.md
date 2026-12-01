@@ -67,7 +67,8 @@ the runbook. Short version:
 1. Secrets live in **Settings → Secrets and variables → Actions**.
 2. The whole workflow is gated by repo **variable** `PIPELINE_ENABLED=true`. Set it to
    anything else to pause all runs without editing code.
-3. Cron `0 13 * * *` (13:00 UTC) publishes **live**. Manual dispatch defaults to **shadow**,
+3. Cron `0 13 * * *` (13:00 UTC) publishes **live** when the schedule is active. **It is paused
+   since 2026-11:** the `schedule` block in `.github/workflows/pipeline.yml` is commented out. Manual dispatch defaults to **shadow**,
    which writes drafts to the `pipeline-shadow` branch and publishes nothing.
 
 ## Deployment
@@ -88,7 +89,8 @@ src/                     Astro site
   data/                  builds.ts (projects), writing.ts (essays), videos.json (synced),
                          home.ts (homepage choices), topics, schema.ts (canonical entities)
   lib/                   site-model.ts (what the homepage shows, tested), site.ts, images.ts
-  components/site/       cards, player and follow row of the 2026-11 creator-site design
+  components/            Header, Footer, BuildCard (project receipt), EssayEntry: the original look
+  components/site/       video cards, player and related-video link (added by the 2026-11 redesign)
   content/blog/          544 published posts (.mdx, pipeline-generated)
 pipeline/
   src/                   the job (see ARCHITECTURE.md for the stage map)
@@ -111,4 +113,6 @@ scripts/sync-videos.mjs  YouTube → src/data/videos.json + src/assets/videos/ (
 | What feeds it, and what are their quirks? | [DATA_SOURCES.md](DATA_SOURCES.md) |
 | I'm an AI agent picking this up | [AGENTS.md](AGENTS.md) |
 | How do videos get onto the site? | [docs/video-sync.md](docs/video-sync.md) |
-| What did the 2026-11 redesign change, and how do I roll it back? | [docs/redesign-2026-11.md](docs/redesign-2026-11.md) |
+| How do I add a project, an article or a video? | [docs/content-maintenance.md](docs/content-maintenance.md) |
+| What is in production now, and how do I roll the look back? | [docs/restoration-2026-12.md](docs/restoration-2026-12.md) |
+| What did the 2026-11 redesign add, and how do I roll it back? | [docs/redesign-2026-11.md](docs/redesign-2026-11.md) |
