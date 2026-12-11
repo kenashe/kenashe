@@ -1,12 +1,17 @@
 # The creator-site redesign (November 2026)
 
-The approved "Round 5" design, built into this codebase on the branch `redesign/creator-site`.
-This page is the record: what changed, how the site is maintained now, the before/after SEO
-comparison, what was tested, and how to deploy it and roll it back.
+**Production:** the redesign launched on November 30, 2026. PR [#159](https://github.com/kenashe/kenashe/pull/159) was incorporated into [#158](https://github.com/kenashe/kenashe/pull/158); `40f9a11` is the merge commit on `master`, with pre-launch first parent `8b35b45`. The later README edit `7ce453e` did not change the website. Creative review is complete.
 
-Decisions behind it: [DECISIONS.md D21 and D22](../DECISIONS.md#d21). Video sync: [video-sync.md](video-sync.md).
+> **Status, December 1, 2026.** The redesign's *look* (graphite and mint, portrait introduction,
+> light reading surfaces) is no longer in production: the original look was restored on top of it
+> ([restoration-2026-12.md](restoration-2026-12.md), D24). Its *features* are all still live: the
+> Videos page and sync, the shared records, the homepage rules, external articles, the navigation.
+> Read this file as the record of the redesign. Where it describes how pages look, the restoration
+> file is current; where it describes records, the sync, checks and SEO, it still applies.
 
-## What changed
+[Content maintenance guide](content-maintenance.md) · [Video sync operations](video-sync.md) · [Design decisions](../DECISIONS.md#d21)
+
+## What changed (as launched on November 30)
 
 | Area | Before | After |
 |---|---|---|
@@ -29,7 +34,7 @@ Decisions behind it: [DECISIONS.md D21 and D22](../DECISIONS.md#d21). Video sync
 | Add a video's address to `src/data/video-exclusions.json` | That public video stays off the whole site, and no sync brings it back | Next build |
 | Add one record to `src/data/builds.ts` | Projects page, homepage eligibility, next-project links | Next build |
 | Add a page file and `link` to that record (optional) | The card links to the write-up | Next build |
-| Add `image: { file, alt }` and a file in `src/assets/building/` (optional) | Never needed. Project cards are text-only everywhere; the picture is used only on project pages (the "Next project" link) and if the project is the homepage's featured item | Next build |
+| Add `image: { file, alt }` and a file in `src/assets/building/` (optional) | Never needed. Project cards and the "next build" link are text-only; the picture is used only if the project is pinned as the homepage's featured item | Next build |
 | Change `title` or `summary` in the record | Every card and list. The page heading stays with its page file | Next build |
 | Add an essay to `src/data/writing.ts` and its page | Writing list, homepage (if it is one of the three most recent) | Next build |
 | Add an article published elsewhere to `externalArticles` in `src/data/writing.ts` | Homepage recent writing, Writing list, Newsroom Bylines and its structured data, Media Kit's "most recent byline" | Next build |
@@ -156,41 +161,19 @@ this workflow actually committing or opening an issue: every run so far was a dr
 
 ## Deployment
 
-Two separate stages. The second starts only when the first has been checked. Only on Ken's word.
+### Stage 1: complete
 
-### Stage 1: launch the website (video sync off)
+The production deployment was verified at https://kenashe.ai/. At launch: 19 text-only cards on Projects, 16 videos, 1,603 sitemap entries, 522 unchanged noindex pages and all 1,092 redirects verified. Digest publishing remains paused.
 
-1. **Before merging, make sure the sync is off.** It is off unless the repository variable
-   `VIDEO_SYNC_ENABLED` is exactly `true`. Not having the variable at all means off. Setting it to
-   `false` is optional and makes the state visible.
-2. Mark the pull request "Ready for review" and merge it into `master` **with a merge commit** (so
-   one revert undoes all of it). Vercel builds `master` as usual; expect the normal build time,
-   since neither `src/content.config.ts` nor `astro.config.mjs` changed (D15).
-3. When the deployment is live, check production:
-   - the homepage, `/videos/` (play one video and one Short), `/building/`, `/about/`, one project
-     page, one essay, one Digest article, `/blog/`, `/disclosure/`;
-   - `/sitemap-0.xml` contains `/videos/` and 1,603 addresses; `/robots.txt` is unchanged;
-   - a Digest article still has its canonical address and no `noindex`;
-   - Vercel Analytics still receives page views (the tags moved to the end of the page).
-4. The site now shows the 16 videos committed with this change. In the Actions tab the scheduled
-   "Video sync" runs appear as **skipped**: that is the switch working.
-5. In Search Console and Bing Webmaster Tools nothing needs submitting: the sitemap address is the
-   same. Optionally inspect `/videos/` and request indexing.
+### Stage 2: approved November 30; verify separately
 
-### Stage 2: switch on the video automation (after Stage 1 is verified)
+Approval is not proof of activation. Verify the repository variable, one manual write-enabled run, two scheduled runs, and the first genuine update through its live deployment. See the [run checklist](content-maintenance.md#checking-a-sync-run).
 
-1. Optional rehearsal: Actions → Video sync → Run workflow with **"Report only"** ticked. This is
-   allowed while the sync is off. Read the summary: it should list the channel's videos and say
-   what it would change.
-2. Set `VIDEO_SYNC_ENABLED` = `true`.
-3. **Run it once by hand** (Run workflow, nothing ticked) and read the summary. If YouTube has
-   something the site lacks, the run makes one commit, "videos: …", authored by Ken Ashe, and
-   Vercel deploys it. If nothing changed, it commits nothing.
-4. **Check the schedule.** Runs should start by themselves at about :07 and :37 past each hour
-   (GitHub can be several minutes late) and finish green. Two in a row is enough.
-5. **Check the first real automated deployment.** The next time a video is published, retitled or
-   given a new thumbnail: a "videos: …" commit appears on `master` by itself, Vercel deploys it,
-   and the change is on `/videos/`. Until that has happened once, this last step is unverified.
+The steps, with the exact places to click and what to expect from GitHub's schedule, are in
+[video-sync.md, "Switching it on"](video-sync.md#switching-it-on-one-time-by-ken). In short: set
+the variable, run the workflow once by hand, watch two scheduled runs, then follow the first
+genuine update (a "videos: …" commit that appears on `master` by itself) through its Vercel
+deployment to `/videos/`. Until that has happened once, the last step is unverified.
 
 ## Rollback
 
@@ -225,19 +208,7 @@ the revert.
 
    Do not switch the video sync back on while the project is in the rolled-back state: its commits
    would build and silently not deploy.
-3. **Revert on `master`**, authored as Ken Ashe (D3). If the sync has committed since the merge,
-   undo those commits together with the merge, so the revert cannot collide with them:
-
-   ```sh
-   git log --oneline <merge>..master          # expect only "videos: …" commits
-   git revert --no-commit <merge>..master     # the commits after the merge, newest first
-   git revert --no-commit -m 1 <merge>        # the redesign itself
-   git commit -m "Revert the creator-site redesign"
-   ```
-
-   If step 2 was used first, this revert builds but does not go live until a deployment is
-   promoted (see step 2). Everything returns, including the old navigation. The workflow file goes too, so the sync
-   cannot start again. `/videos/` then answers 404; it is new, so nothing else points at it.
+3. **Permanent rollback:** after stopping the sync, branch from current `master` and run `git revert -m 1 40f9a11`. Test the result, resolve any conflicts deliberately, and merge the revert. Preserve unrelated later changes (including `7ce453e`); do not blindly revert the whole range after the merge. Review later video commits individually. On Hobby the immediately previous deployment is already a redesign build, so Instant Rollback alone no longer restores the old site. If a rollback has pinned the domain, promote the verified revert deployment as described above, then verify kenashe.ai.
 4. **To stop only the video sync and keep the new site:** step 1 by itself. The site keeps the
    videos it has.
 
@@ -265,8 +236,7 @@ the Person record) the only difference is the one added `sameAs` line; the other
 (`dateModified`), AI agent economy (its `VideoObject` removed with the player) and the Newsroom
 (the Forbes byline). Results: `docs/migrations/redesign-2026-11/refinements/`.
 
-**To do outside this repository:** add the same `sameAs` line to the three copies of the Person
-record on luckydomains.io (D9), so the two sites stay identical.
+The three Lucky Domains Person records were updated in [Lucky Domains PR #6](https://github.com/kenashe/luckydomains/pull/6). All three live records match KenAshe.ai.
 
 ## Known issues and open decisions
 
