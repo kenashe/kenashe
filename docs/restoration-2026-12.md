@@ -64,3 +64,13 @@ including switching the sync off first.
 ## To bring the restoration back after a rollback
 
 Revert the revert commit (`git revert <revert commit>`), again through a pull request.
+
+## Homepage portrait and WebSite name (preview, December 2026)
+
+The homepage displays `HOME_IMAGE` first in the hero, using its stable square WebP URL, explicit
+1122 × 1122 dimensions, eager loading and high fetch priority. The lower personal note retains its
+copy and links but no longer repeats the portrait. The WebSite node's primary name is `Ken Ashe`
+with `KenAshe.ai` as `alternateName`; its ID and relationships and the shared Person node stay
+unchanged. Because the WebSite node is shared, the naming correction appears on other pages which
+emit that node, without changing their article metadata or indexing rules. Image prominence provides
+consistent signals, not a guarantee of Google's choice of search-result thumbnail.

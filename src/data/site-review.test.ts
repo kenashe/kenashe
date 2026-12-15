@@ -53,13 +53,13 @@ test('stale Substack link is removed and social prompt is present', () => {
 });
 
 
-test('homepage portrait: the original small portrait, sized and lazy, below a text introduction', () => {
+test('homepage headshot is the first content image, eager and sized, with no duplicate below', () => {
   const home = read('src/pages/index.astro');
-  assert.ok(home.includes("import currentPortrait from '../../public/images/ken-ashe-2026.jpeg';"));
-  const note = home.slice(home.indexOf('<Image'), home.indexOf('/>', home.indexOf('<Image')));
-  assert.ok(note.includes('src={currentPortrait}') && note.includes('width={160}') && note.includes('height={200}') && note.includes('loading="lazy"'));
-  assert.ok(home.indexOf('<header class="hero">') < home.indexOf('<Image'), 'the portrait sits below the introduction');
-  assert.ok(!/office/.test(home), 'no office portraits');
+  const hero = home.slice(home.indexOf('<header class="hero">'), home.indexOf('</header>'));
+  const image = hero.slice(hero.indexOf('<img'), hero.indexOf('/>', hero.indexOf('<img')));
+  for (const part of ['src={HOME_IMAGE.url}', 'width={HOME_IMAGE.width}', 'height={HOME_IMAGE.height}', 'alt="Professional headshot of Ken Ashe"', 'loading="eager"', 'fetchpriority="high"']) assert.ok(image.includes(part), part);
+  assert.ok(home.indexOf('<img') < home.indexOf('<Player'));
+  assert.ok(!home.includes('bring-portrait'));
 });
 
 test('only the Digest hero loads eagerly; layout order stays unchanged', () => {

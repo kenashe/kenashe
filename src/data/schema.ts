@@ -119,7 +119,8 @@ export const personKenAshe = {
 export const websiteKenAshe = {
   '@type': 'WebSite',
   '@id': 'https://kenashe.ai/#website',
-  name: 'KenAshe.ai',
+  name: 'Ken Ashe',
+  alternateName: 'KenAshe.ai',
   url: 'https://kenashe.ai/',
   sameAs: ['https://www.linkedin.com/company/kenashe-ai'],
   description: 'Personal publication and public AI build log from Ken Ashe.',

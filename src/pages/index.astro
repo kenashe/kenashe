@@ -3,9 +3,7 @@
 // before the redesign, they come first), then the latest video, three more videos, the three most recent pieces of writing and a short
 // personal note. Everything below the introduction is chosen by src/lib/site-model.ts from the
 // project, writing and video records; src/data/home.ts overrides the choices when wanted.
-// The head (title, description, canonical, social image) and the structured data are unchanged.
-import { Image } from 'astro:assets';
-import currentPortrait from '../../public/images/ken-ashe-2026.jpeg';
+// The headshot is visible in the hero and shared with the homepage's image metadata.
 import BaseLayout from '../layouts/BaseLayout.astro';
 import JsonLd from '../components/JsonLd.astro';
 import BuildCard from '../components/BuildCard.astro';
@@ -35,7 +33,7 @@ const nextLine =
 
 // Preferred image for the homepage result (og:image, twitter:image, primaryImageOfPage). The
 // same headshot leads personKenAshe.image so Google sees one consistent picture of Ken. It is
-// metadata only: the visible hero stays text, by design.
+// exact same image also appears first in the visible hero.
 const HOME_IMAGE = {
   url: 'https://kenashe.ai/images/ken-ashe-headshot-1x1.webp',
   width: 1122,
@@ -80,6 +78,16 @@ const homeSchema = {
 
   <article class="home">
     <header class="hero">
+      <img
+        class="hero-portrait"
+        src={HOME_IMAGE.url}
+        width={HOME_IMAGE.width}
+        height={HOME_IMAGE.height}
+        alt="Professional headshot of Ken Ashe"
+        loading="eager"
+        fetchpriority="high"
+        decoding="async"
+      />
       <p class="hero-mark"><span aria-hidden="true">// </span>AI creator and builder</p>
       <h1 class="hero-headline">Ken Ashe</h1>
       <p class="hero-lead">
@@ -214,17 +222,6 @@ const homeSchema = {
         <a href="/about/" class="block-link">More about me →</a>
       </div>
       <div class="bring-intro">
-        <Image
-          src={currentPortrait}
-          alt="Ken Ashe wearing a dark polo shirt."
-          widths={[160, 320]}
-          sizes="160px"
-          width={160}
-          height={200}
-          loading="lazy"
-          decoding="async"
-          class="bring-portrait"
-        />
         <div class="bring-text">
           <p class="prose-p">
             I spent about twenty years in finance and in project and product roles, and I’m a CPA and a PMP.
@@ -250,7 +247,42 @@ const homeSchema = {
 
   /* Hero */
   .hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(350px, 400px);
+    column-gap: 2rem;
+    align-items: start;
     margin-bottom: 5rem;
+  }
+  .hero-portrait {
+    grid-column: 2;
+    grid-row: 1 / 7;
+    align-self: center;
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 8px;
+  }
+  .hero-mark, .hero-headline, .hero-lead, .hero-sub, .hero-ctas, .hero-tertiary {
+    grid-column: 1;
+  }
+  .hero-mark { grid-row: 1; }
+  .hero-headline { grid-row: 2; }
+  .hero-lead { grid-row: 3; }
+  .hero-sub { grid-row: 4; }
+  .hero-ctas { grid-row: 5; }
+  .hero-tertiary { grid-row: 6; }
+  @media (max-width: 760px) {
+    .home { padding-top: 2rem; }
+    .hero {
+      grid-template-columns: minmax(0, 1fr) clamp(180px, 49vw, 220px);
+      column-gap: 1rem;
+      margin-bottom: 3rem;
+    }
+    .hero-mark, .hero-headline, .hero-sub, .hero-ctas, .hero-tertiary { grid-column: 1 / -1; }
+    .hero-portrait { grid-column: 2; grid-row: 3; align-self: start; }
+    .hero-lead { grid-column: 1; grid-row: 3; align-self: center; }
   }
   .hero-headline {
     font-family: var(--font-display);
@@ -431,25 +463,8 @@ const homeSchema = {
     font-family: var(--font-mono);
     font-size: 0.875rem;
   }
-  .bring-intro {
-    display: flex;
-    align-items: center;
-    gap: 1.75rem;
-    margin-bottom: 1.5rem;
-  }
-  .bring-portrait {
-    display: block;
-    flex: 0 0 160px;
-    width: 160px;
-    height: 200px;
-    object-fit: cover;
-    border-radius: 8px;
-  }
+  .bring-intro { margin-bottom: 1.5rem; }
   .bring-intro .prose-p { margin: 0; }
-  @media (max-width: 39.99rem) {
-    .bring-intro { flex-direction: column; align-items: flex-start; gap: 1.25rem; }
-    .bring-portrait { flex-basis: auto; }
-  }
 
   /* Introduction: the approved positioning, set the original way. */
   .hero-mark {
@@ -580,6 +595,7 @@ const homeSchema = {
   }
 
   @media (max-width: 760px) {
+    .hero-sub { margin-top: 1.25rem; }
     .feature {
       grid-template-columns: minmax(0, 1fr);
       gap: 1.25rem;
