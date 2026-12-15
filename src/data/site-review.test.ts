@@ -60,6 +60,7 @@ test('homepage headshot is the first content image, eager and sized, with no dup
   for (const part of ['src={HOME_IMAGE.url}', 'width={HOME_IMAGE.width}', 'height={HOME_IMAGE.height}', 'alt="Professional headshot of Ken Ashe"', 'loading="eager"', 'fetchpriority="high"']) assert.ok(image.includes(part), part);
   assert.ok(home.indexOf('<img') < home.indexOf('<Player'));
   assert.ok(!home.includes('bring-portrait'));
+  assert.match(home, /@media \(max-width: 360px\)[\s\S]*?\.hero-lead \{ grid-column: 1 \/ -1; grid-row: 4;/, 'narrow phones stack the lead below the portrait');
 });
 
 test('only the Digest hero loads eagerly; layout order stays unchanged', () => {
