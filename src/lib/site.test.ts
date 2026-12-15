@@ -196,7 +196,7 @@ test('About: the chronology is corrected and the canonical bio and credentials a
   assert.ok(!/opinions I.m willing to defend/i.test(about)); assert.ok(about.includes('id="speaking-judging"'), 'the existing anchor still works');
 });
 
-test('identity is not changed by this migration: Person and WebSite records, site title and description', () => {
+test('identity remains stable while the WebSite name reflects the approved preference', () => {
   const sha = (o: unknown) => createHash('sha256').update(JSON.stringify(o)).digest('hex');
   // The Person record is production's (8b35b45) plus exactly one thing: the verified Forbes.com author
   // page at the end of sameAs (Ken's request, 2026-11-30). Take that one line away and it is byte-identical.
@@ -204,7 +204,12 @@ test('identity is not changed by this migration: Person and WebSite records, sit
   assert.equal(personKenAshe.sameAs.at(-1), FORBES); assert.equal(personKenAshe.sameAs.filter((u) => u === FORBES).length, 1);
   assert.equal(sha({ ...personKenAshe, sameAs: personKenAshe.sameAs.slice(0, -1) }), '78109a5c1fd7e0b31982674150568c2c14c2b404b642321e8394bde36934d2ab', 'apart from that line, personKenAshe is byte-identical to production at 8b35b45');
   assert.equal(sha(personKenAshe), '43e23337f188573410acf35b614750f8d79838a880237cf85e465266bb897bd6', 'the record to mirror on luckydomains.io (D9)');
-  assert.equal(sha(websiteKenAshe), '628cfa49732f99b3bfbd8d623318457454a73df3a763ad4ef42557bd3febddfb');
+  const { name, alternateName, ...websiteRest } = websiteKenAshe;
+  assert.equal(name, 'Ken Ashe');
+  assert.equal(alternateName, 'KenAshe.ai');
+  assert.equal(sha({ '@type': websiteRest['@type'], '@id': websiteRest['@id'], name: 'KenAshe.ai', url: websiteRest.url, sameAs: websiteRest.sameAs, description: websiteRest.description, creator: websiteRest.creator, publisher: websiteRest.publisher, mainEntity: websiteRest.mainEntity, inLanguage: websiteRest.inLanguage }), '628cfa49732f99b3bfbd8d623318457454a73df3a763ad4ef42557bd3febddfb', 'all other website properties remain unchanged');
+  assert.equal(websiteKenAshe['@id'], 'https://kenashe.ai/#website');
+  assert.deepEqual(websiteKenAshe.mainEntity, { '@id': 'https://kenashe.ai/#ken-ashe' });
   assert.equal(SITE_TITLE, 'Ken Ashe | AI Application Builder');
   assert.equal(SITE_DESCRIPTION, 'AI application builder shipping agents, automations, and AI-assisted websites in public.');
   const homepage = read('src/pages/index.astro');
@@ -433,7 +438,7 @@ test('project pages: a compact related-video link, except where the video is the
   const rv = read('src/components/site/RelatedVideo.astro'); assert.ok(!/Player|iframe|<img|Pic\b/.test(rv.split('---')[2]), 'a text link only');
 });
 
-test('restored design: the original palette, type, header, receipts and marks; the homepage introduction is text', () => {
+test('restored design: original palette, type, header, receipts and marks with a homepage headshot', () => {
   const css = read('src/styles/global.css');
   for (const t of ['--bg: #16130e;', '--surface: #201b13;', '--border: #322a1e;', '--fg: #f3eee3;', '--muted: #a89f8c;', '--accent: #ffb300;', '--accent-2: #c8ff4d;'])
     assert.ok(css.includes(t), `original token ${t}`);
@@ -444,8 +449,8 @@ test('restored design: the original palette, type, header, receipts and marks; t
   assert.ok(header.includes("<span class=\"name\">ken ashe</span>") && header.includes('NAV.map'), 'the { ken ashe } wordmark, with the navigation from consts.ts');
   const home = read('src/pages/index.astro');
   const intro = home.slice(home.indexOf('<header class="hero">'), home.indexOf('</header>'));
-  assert.ok(!/<Image|<img|<Pic/.test(intro), 'the introduction is text, as in the original');
-  assert.ok(home.includes('loading="lazy"') && home.includes('class="bring-portrait"'), 'the portrait is the original small one, further down');
+  assert.ok(intro.includes('<img') && intro.includes('class="hero-portrait"'), 'the introduction includes the headshot');
+  assert.ok(!home.includes('class="bring-portrait"'), 'no duplicate portrait lower down');
   for (const f of ['src/pages/building.astro', 'src/pages/writing/index.astro', 'src/pages/videos.astro', 'src/pages/about.astro'])
     assert.match(read(f), /<p class="page-mark" aria-hidden="true">\/\/ [a-z]+<\/p>/, f);
   for (const t of ['From the digest', 'getCollection', 'What I bring', 'Founders and operators']) assert.ok(!home.includes(t), `not restored: ${t}`);
