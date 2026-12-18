@@ -1,5 +1,9 @@
 # kenashe.ai — project guide
 
+**December 2026:** The automated Digest, its RSS/full-text feeds, and its GitHub
+Actions publishing workflow are retired. The remaining pipeline notes below are
+historical; do not re-enable publishing. `/blog/*` returns HTTP 410 in production.
+
 The site at **[kenashe.ai](https://kenashe.ai)** plus the autonomous content
 pipeline that writes it. This repo is the source of truth for both.
 
