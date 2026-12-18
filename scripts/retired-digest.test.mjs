@@ -9,16 +9,18 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 
 test('retired Digest paths go to the 410 function, not a redirect', () => {
   const { rewrites, redirects } = JSON.parse(read('vercel.json'));
-  for (const source of ['/blog', '/blog/:path*', '/rss.xml', '/llms-full.txt']) {
+  for (const source of ['/blog', '/blog/', '/blog/:path*', '/blog/:path*/', '/rss.xml', '/rss.xml/', '/llms-full.txt', '/llms-full.txt/']) {
     assert.ok(rewrites.some((r) => r.source === source && r.destination === '/api/gone'));
   }
   assert.ok(!redirects.some((r) => /^\/blog(?:\/|$)/.test(r.source)));
-  assert.deepEqual(redirects[0], {
-    source: '/:path*',
-    has: [{ type: 'host', value: 'kenashe.vercel.app' }],
-    destination: 'https://kenashe.ai/:path*',
-    permanent: true,
-  });
+  for (const [i, suffix] of ['/', '/:path*/', '/:path*'].entries()) {
+    assert.deepEqual(redirects[i], {
+      source: suffix,
+      has: [{ type: 'host', value: 'kenashe.vercel.app' }],
+      destination: `https://kenashe.ai${suffix}`,
+      permanent: true,
+    });
+  }
   for (const path of ['src/content/blog', 'src/pages/blog', 'src/pages/rss.xml.ts', 'src/pages/llms-full.txt.ts', '.github/workflows/pipeline.yml']) {
     assert.ok(!existsSync(new URL(`../${path}`, import.meta.url)), path);
   }
