@@ -45,9 +45,17 @@ archive that somehow contains a duplicate is repaired on the next run.
 
 ## Timing
 
-Every 30 minutes (`7,37 * * * *`), plus `--all` daily at 09:52 UTC. GitHub's scheduler can run a few
-minutes late under load. From a change on YouTube to the live site: up to ~30 minutes for the sync,
-plus the Vercel build (about 10 minutes). A removal takes one run longer because it must be confirmed.
+The workflow targets every 30 minutes (`7,37 * * * *`), plus `--all` daily at 09:52 UTC. This is
+best-effort, not a 30-minute guarantee: GitHub has delayed or skipped scheduled starts for hours on
+this repository. A change appears only after a successful sync and the Vercel build; a removal
+requires a second qualifying run. A green run can be degraded, so inspect its outcome and sources.
+
+For transient feed failures (429, 500, 502, 503, 504, timeouts or connection errors), each feed
+gets up to three attempts with bounded exponential backoff and jitter. `Retry-After` is respected;
+if it exceeds the remaining 30-second cumulative wait budget per feed, the run reports the failure rather than retry early. Request timeouts are additional. Other
+HTTP errors and detected truncated feed envelopes or consumed entry fields are not retried. These checks are not a general XML validator. Persistent failures still report degraded/failed,
+and the existing archive/removal safeguards remain in force. Retries cannot fix a delayed or skipped
+GitHub schedule or an extended outage.
 
 ## How it decides a video is gone
 

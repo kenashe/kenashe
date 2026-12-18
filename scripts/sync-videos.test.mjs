@@ -11,7 +11,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { imageInfo, summaryOf, parseFeed, videoIdOf, readWatchPage } from './sync-videos.mjs';
+import { imageInfo, summaryOf, parseFeed, videoIdOf, readWatchPage, retryFeed } from './sync-videos.mjs';
 
 const run = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -37,8 +37,11 @@ const server = http.createServer((req, res) => {
   const send = (code, body = '', type = 'text/plain') => { res.writeHead(code, { 'content-type': type }); res.end(body); };
   if (u.pathname === '/feeds/videos.xml') {
     const pl = u.searchParams.get('playlist_id') || ''; const which = pl.startsWith('UULF') ? 'long' : pl.startsWith('UUSH') ? 'shorts' : 'channel';
+    if ((yt.feedFailures?.[which] || 0) > 0) { yt.feedFailures[which]--; return send(503); }
     if (yt.down.has(which) || yt.down.has('feeds')) return send(503);
     if (yt.down.has('garbage')) return send(200, '<html>rate limited</html>', 'text/html');
+    if (yt.down.has('truncated')) return send(200, '<feed><entry><yt:videoId>VID00000001</yt:videoId>', 'application/xml');
+    if (yt.down.has('broken-entry')) return send(200, '<feed><entry><yt:videoId>VID00000001</yt:videoId><title>Wrong</title><published>2027-01-01</published><media:description>cut off</entry></feed>', 'application/xml');
     const list = which === 'long' ? pub().filter((v) => !v.short) : which === 'shorts' ? pub().filter((v) => v.short) : pub();
     return send(200, feedXml(list), 'application/xml');
   }
@@ -100,7 +103,7 @@ after(() => server.close());
 
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), 'video-sync-'));
-  Object.assign(yt, { videos: [], down: new Set(), thumbs: 'ok', pictures: {}, oembed: {}, hits: [], oembedCode: 0, watch: 'ok' });
+  Object.assign(yt, { videos: [], down: new Set(), thumbs: 'ok', pictures: {}, oembed: {}, hits: [], oembedCode: 0, watch: 'ok', feedFailures: {} });
   mkdirSync(join(dir, 'thumbs'));
   return { dir, archive: join(dir, 'videos.json'), thumbs: join(dir, 'thumbs'), exclusions: join(dir, 'video-exclusions.json'), clock: Date.parse('2027-06-01T00:00:00Z') };
 }
@@ -109,7 +112,7 @@ async function sync(s, extra = [], env = {}) {
   s.clock += 30 * 60 * 1000;
   const base = `http://127.0.0.1:${PORT}`;
   const { stdout } = await run('node', [SCRIPT, '--youtube', base, '--thumb-host', base, '--api', `${base}/api`, '--archive', s.archive, '--thumbs', s.thumbs, '--exclusions', s.exclusions,
-    '--timeout', '1500', '--now', new Date(s.clock).toISOString(), ...extra], { env: { ...process.env, YOUTUBE_API_KEY: '', GITHUB_OUTPUT: '', GITHUB_STEP_SUMMARY: '', ...env } });
+    '--timeout', '1500', '--feed-retry-ms', '0', '--now', new Date(s.clock).toISOString(), ...extra], { env: { ...process.env, YOUTUBE_API_KEY: '', GITHUB_OUTPUT: '', GITHUB_STEP_SUMMARY: '', ...env } });
   return JSON.parse(stdout.trim().split('\n').pop().replace('[videos] ', ''));
 }
 const archiveOf = (s) => JSON.parse(readFileSync(s.archive, 'utf8'));
@@ -256,6 +259,10 @@ test('sync 10 · temporary failures never remove a valid video', async () => {
   // Feeds answer with something that is not a feed.
   yt.down.clear(); yt.down.add('garbage'); let r = await sync(s);
   assert.equal(r.outcome, 'failed'); assert.equal(readFileSync(s.archive, 'utf8'), beforeRun, 'garbage is not mistaken for an empty channel');
+  yt.down.clear(); yt.down.add('truncated'); r = await sync(s);
+  assert.equal(r.outcome, 'failed'); assert.equal(readFileSync(s.archive, 'utf8'), beforeRun, 'truncated feeds never count as empty listings');
+  yt.down.clear(); yt.down.add('broken-entry'); r = await sync(s);
+  assert.equal(r.outcome, 'failed'); assert.equal(readFileSync(s.archive, 'utf8'), beforeRun, 'incomplete entries do not change metadata');
   // The status check fails (5xx, rate limit) for videos outside the feeds, run after run: nothing is reported or removed.
   yt.down.clear(); yt.down.add('oembed');
   for (const code of [500, 503, 429, 502]) { yt.oembedCode = code; r = await sync(s); assert.deepEqual(r.removed, []); assert.deepEqual(r.unavailable, []); assert.equal(r.public, 20); assert.equal(r.changed, false); }
@@ -264,7 +271,7 @@ test('sync 10 · temporary failures never remove a valid video', async () => {
   yt.down.clear(); yt.down.add('long'); r = await sync(s);
   assert.equal(r.outcome, 'degraded'); assert.deepEqual(r.removed, []); assert.equal(r.public, 20);
   // An unreachable host behaves the same as a failing one.
-  const { stdout } = await run('node', [SCRIPT, '--youtube', 'http://127.0.0.1:1', '--thumb-host', 'http://127.0.0.1:1', '--archive', s.archive, '--thumbs', s.thumbs, '--timeout', '800'], { env: { ...process.env, YOUTUBE_API_KEY: '', GITHUB_OUTPUT: '' } });
+  const { stdout } = await run('node', [SCRIPT, '--youtube', 'http://127.0.0.1:1', '--thumb-host', 'http://127.0.0.1:1', '--archive', s.archive, '--thumbs', s.thumbs, '--timeout', '800', '--feed-retry-ms', '0'], { env: { ...process.env, YOUTUBE_API_KEY: '', GITHUB_OUTPUT: '' } });
   assert.match(stdout, /"outcome":"failed"/); assert.equal(readFileSync(s.archive, 'utf8'), beforeRun);
   done(s);
 });
@@ -451,4 +458,46 @@ test('sync 18 · “no such video” (HTTP 404 or 400) followed by a bot check o
     assert.equal(rec(s, 4).status, 'removed'); assert.equal(archiveOf(s).length, 20);
     done(s);
   }
+});
+
+
+test('feed retries · transient 503 and timeouts recover, bounded without touching the archive', async () => {
+  const waits = []; let calls = 0;
+  const r = await retryFeed(async () => { calls++; if (calls === 1) return { status: 503 }; if (calls === 2) { const e = new Error('timeout'); e.name = 'TimeoutError'; throw e; } return { status: 200, body: '<feed></feed>' }; }, { baseMs: 1000, random: () => 0.5, sleep: async (ms) => waits.push(ms) });
+  assert.equal(r.attempts, 3); assert.equal(calls, 3); assert.deepEqual(waits, [1000, 2000]);
+});
+
+test('feed retries · exhausted 503, non-retryable 403 and Retry-After are handled conservatively', async () => {
+  let calls = 0; const waits = [];
+  await assert.rejects(retryFeed(async () => { calls++; return { status: 503 }; }, { baseMs: 1, sleep: async () => {}, random: () => 0.5 }), /HTTP 503 after 3 attempts/); assert.equal(calls, 3);
+  calls = 0; await assert.rejects(retryFeed(async () => { calls++; return { status: 403 }; }, { sleep: async () => {} }), /HTTP 403 after 1 attempt/); assert.equal(calls, 1);
+  calls = 0; await retryFeed(async () => ++calls === 1 ? { status: 429, retryAfter: '4' } : { status: 200 }, { baseMs: 1, sleep: async (ms) => waits.push(ms) }); assert.deepEqual(waits, [4000]);
+  calls = 0; await assert.rejects(retryFeed(async () => { calls++; return { status: 429, retryAfter: '120' }; }, { sleep: async () => {} }), /Retry-After exceeds retry budget/); assert.equal(calls, 1);
+});
+
+
+test('sync feed retry · a temporary Short feed outage still imports and classifies the new Short', async () => {
+  const s = scratch(); channel([1], { 1: { short: true } }); yt.feedFailures.shorts = 2;
+  const r = await sync(s);
+  assert.equal(r.outcome, 'ok'); assert.match(r.sources.shorts, /3 attempts/);
+  assert.deepEqual(r.added, [vid(1)]); assert.equal(rec(s, 1).kind, 'short');
+  assert.ok(existsSync(join(s.thumbs, `${vid(1)}-portrait.jpg`)));
+  assert.equal(yt.hits.filter((h) => h.includes('playlist_id=UUSH')).length, 3);
+  done(s);
+});
+
+
+test('feed retries · Retry-After HTTP dates and cumulative wait budget are respected', async () => {
+  const waits = []; let calls = 0;
+  const now = Date.parse('2026-12-18T00:00:00Z');
+  await retryFeed(async () => ++calls === 1 ? { status: 503, retryAfter: 'Fri, 18 Dec 2026 00:00:04 GMT' } : { status: 200 }, { now: () => now, sleep: async ms => waits.push(ms), baseMs: 1 });
+  assert.deepEqual(waits, [4000]);
+  calls = 0; await assert.rejects(retryFeed(async () => { calls++; return { status: 503, retryAfter: '30' }; }, { sleep: async () => {} }), /Retry-After exceeds retry budget/); assert.equal(calls, 2);
+  calls = 0; await assert.rejects(retryFeed(async () => { calls++; return { status: 429, retryAfter: '9'.repeat(400) }; }, { sleep: async () => {} }), /Retry-After exceeds retry budget/); assert.equal(calls, 1);
+});
+
+
+test('feed parser accepts entry attributes rather than silently dropping an upload', () => {
+  const xml = feedXml([make(1)]).replace('<entry>', '<entry xml:lang="en">');
+  assert.equal(parseFeed(xml)[0].videoId, vid(1));
 });
