@@ -51,6 +51,8 @@ const ARCHIVE = arg('archive', join(ROOT, 'src/data/videos.json'));
 const THUMBS = arg('thumbs', join(ROOT, 'src/assets/videos'));
 const EXCLUSIONS = arg('exclusions', join(ROOT, 'src/data/video-exclusions.json'));
 const TIMEOUT = Number(arg('timeout', 15000));
+// Test-only override keeps simulated failures fast; production uses exponential backoff.
+const FEED_RETRY_MS = Math.min(10000, Math.max(0, Number(arg('feed-retry-ms', 1000)) || 0));
 const REMOVE_AFTER = Number(arg('remove-after', 2));             // separate runs that must agree a video is gone
 const CONFIRM_GAP_MS = Number(arg('confirm-gap', 10 * 60 * 1000)); // and how far apart they must be
 const MAX_CHECKS = Number(arg('max-checks', 60));                 // availability checks per run (oldest first)
@@ -86,25 +88,52 @@ export function readExclusions(file) {
 
 async function get(url, { json = false } = {}) {
   const r = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT), redirect: 'manual', headers: { 'user-agent': 'kenashe.ai video sync' } });
-  return { status: r.status, body: r.ok ? (json ? await r.json() : await r.text()) : null };
+  return { status: r.status, body: r.ok ? (json ? await r.json() : await r.text()) : null, retryAfter: r.headers.get('retry-after') };
 }
 
 // ---------------------------------------------------------------- listing: keyless feeds
 export function parseFeed(xml) {
-  if (!/<feed[\s>]/.test(xml)) throw new Error('not an Atom feed');
-  return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => {
-    const videoId = tag(e, 'yt:videoId'); if (!validId(videoId)) return null;
+  if (!/<feed[\s>]/.test(xml) || !/<\/feed\s*>\s*$/.test(xml) || (xml.match(/<entry[\s>]/g) || []).length !== (xml.match(/<\/entry\s*>/g) || []).length) throw new Error('not a complete Atom feed');
+  return [...xml.matchAll(/<entry(?:\s[^>]*)?>([\s\S]*?)<\/entry\s*>/g)].map(([, e]) => {
+    // Never turn a truncated required field into a valid-looking metadata update. This is a
+    // conservative check of fields we consume, not a general-purpose XML validator.
+    if (['yt:videoId', 'title', 'published'].some((t) => tag(e, t) === undefined) || (/<media:description(?:\s|>)/.test(e) && tag(e, 'media:description') === undefined)) throw new Error('incomplete Atom entry');
+    const videoId = tag(e, 'yt:videoId'); if (!validId(videoId)) throw new Error('invalid Atom video id');
     const href = e.match(/<link rel="alternate" href="([^"]+)"/)?.[1] || '';
     const description = unesc(tag(e, 'media:description') || '');
     return { videoId, title: unesc(tag(e, 'title') || '').trim(), published: tag(e, 'published') || null, description, hint: href.includes('/shorts/') ? 'short' : null };
   }).filter(Boolean);
 }
+// Retry only listing feeds: transient outages must not be mistaken for an empty channel. A server's
+// Retry-After longer than our bounded budget is honoured by not retrying early; the run is reported.
+export async function retryFeed(request, { baseMs = FEED_RETRY_MS, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), random = Math.random, now = Date.now } = {}) {
+  const maxAttempts = 3, maxWait = 30000; let waited = 0;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let response, error;
+    try { response = await request(); } catch (e) { error = e; }
+    if (response?.status === 200) return { response, attempts: attempt };
+    const transient = error || [429, 500, 502, 503, 504].includes(response?.status);
+    const reason = error ? (error.name === 'TimeoutError' ? 'timed out' : 'unreachable') : `HTTP ${response.status}`;
+    if (!transient || attempt === maxAttempts) throw new Error(`${reason} after ${attempt} attempt${attempt === 1 ? '' : 's'}`);
+    let delay = baseMs * (2 ** (attempt - 1)) * (0.75 + random() * 0.5);
+    if (response?.retryAfter) {
+      const value = response.retryAfter.trim();
+      const seconds = /^\d+$/.test(value) ? Number(value) : NaN;
+      const date = Number.isNaN(seconds) ? Date.parse(value) : NaN;
+      const requested = !Number.isNaN(seconds) ? seconds * 1000 : Number.isFinite(date) ? Math.max(0, date - now()) : 0;
+      if (requested > maxWait - waited) throw new Error(`${reason}; Retry-After exceeds retry budget`);
+      delay = Math.max(delay, requested);
+    }
+    delay = Math.round(delay);
+    if (waited + delay > maxWait) throw new Error(`${reason}; retry wait budget exhausted`);
+    await sleep(delay); waited += delay;
+  }
+}
 async function feed(name, query) {
   try {
-    const r = await get(`${YT}/feeds/videos.xml?${query}`);
-    if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
-    return { name, ok: true, entries: parseFeed(r.body) };
-  } catch (e) { return { name, ok: false, error: e.name === 'TimeoutError' ? 'timed out' : e.message }; }
+    const result = await retryFeed(() => get(`${YT}/feeds/videos.xml?${query}`));
+    return { name, ok: true, entries: parseFeed(result.response.body), attempts: result.attempts };
+  } catch (e) { return { name, ok: false, error: e.message }; }
 }
 
 // ---------------------------------------------------------------- listing: YouTube Data API (optional)
@@ -261,7 +290,7 @@ async function main() {
   if (!authoritative) {
     const feeds = await Promise.all([feed('channel', `channel_id=${CHANNEL}`), feed('full-length', `playlist_id=UULF${rest}`), feed('shorts', `playlist_id=UUSH${rest}`)]);
     for (const f of feeds) {
-      s.sources[f.name] = f.ok ? `ok (${f.entries.length})` : `unavailable (${f.error})`;
+      s.sources[f.name] = f.ok ? `ok (${f.entries.length}${f.attempts > 1 ? `; ${f.attempts} attempts` : ''})` : `unavailable (${f.error})`;
       if (!f.ok) continue;
       for (const e of f.entries) {
         const kind = f.name === 'shorts' ? 'short' : f.name === 'full-length' ? 'video' : e.hint || undefined;
