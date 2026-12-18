@@ -33,17 +33,16 @@ test('approved wording is used exactly on the homepage, with the aside inside th
   assert.ok(!/filmmak/i.test(page));
 });
 
-test('navigation is Projects, Videos, Writing, About; Newsroom and the Digest are in the footer only', () => {
+test('navigation is Projects, Videos, Writing, About; Newsroom is in the footer and retired Digest links are absent', () => {
   assert.deepEqual(NAV, [
     { label: 'Projects', href: '/building/' }, { label: 'Videos', href: '/videos/' },
     { label: 'Writing', href: '/writing/' }, { label: 'About', href: '/about/' },
   ]);
   const footer = read('src/components/Footer.astro');
   // The restored footer keeps its links in small lists (href: '/newsroom/') as well as in markup.
-  for (const href of ['/building/', '/videos/', '/writing/', '/newsroom/', '/newsroom/#media-kit', '/blog/', '/topics/', '/work/', '/privacy/', '/terms/', '/disclosure/', '/writing/rss.xml', '/rss.xml'])
+  for (const href of ['/building/', '/videos/', '/writing/', '/newsroom/', '/newsroom/#media-kit', '/topics/', '/work/', '/privacy/', '/terms/', '/disclosure/', '/writing/rss.xml'])
     assert.ok(footer.includes(`href="${href}"`) || footer.includes(`href: '${href}'`), `footer links ${href}`);
-  assert.ok(footer.includes("digestPaused ? 'Digest (paused)' : 'Digest'"), 'the footer says the Digest is paused while it is');
-  assert.ok(read('src/utils/digest-status.ts').includes('Automated articles. Publishing is paused.'));
+  assert.doesNotMatch(footer, /['"]\/(?:blog(?:\/|['"])|rss\.xml)/);
   const header = read('src/components/Header.astro');
   assert.ok(!/newsroom|\/blog\//i.test(header));
   const homepage = read('src/pages/index.astro');
@@ -176,13 +175,11 @@ test('each editable field has one source', () => {
   assert.ok(read('src/pages/writing/index.astro').includes('Essays, lessons from projects and personal stories.'));
 });
 
-test('the autonomous blog is described as paused, not as running daily', () => {
+test('the retired Digest still has its project write-up and cannot publish through GitHub Actions', () => {
   const card = buildingCards.find((p) => p.link === '/building/autonomous-ai-blog/')!;
-  assert.ok(!/runs daily/i.test(JSON.stringify(card))); assert.equal(card.metric, 'publishing paused');
-  assert.match(card.summary!, /Publishing is currently paused\.$/);
-  assert.match(read('src/pages/building/autonomous-ai-blog.astro'), /const summary = '[^']*Publishing is currently paused\.';/);
-  // The Digest pipeline itself is untouched: still paused by its commented-out schedule.
-  assert.match(read('.github/workflows/pipeline.yml'), /^ {2}# schedule:/m);
+  assert.ok(card);
+  assert.match(read('src/pages/building/autonomous-ai-blog.astro'), /Publishing Retired/);
+  assert.ok(!existsSync(new URL('../../.github/workflows/pipeline.yml', import.meta.url)));
 });
 
 test('About: the chronology is corrected and the canonical bio and credentials are intact', () => {
@@ -216,11 +213,11 @@ test('identity remains stable while the WebSite name reflects the approved prefe
   assert.ok(homepage.includes("'@type': 'ProfilePage'") && homepage.includes('personKenAshe,'), 'the homepage still publishes the same structured data');
 });
 
-test('indexing rules are untouched, and /videos/ is an ordinary indexable page', () => {
+test('kept core pages remain eligible for indexing after Digest retirement', () => {
   assert.doesNotMatch(read('src/pages/videos.astro'), /noindex|page-robots/);
   for (const f of ['src/pages/index.astro', 'src/pages/building.astro', 'src/pages/writing/index.astro', 'src/pages/about.astro', 'src/components/Header.astro', 'src/components/Footer.astro', 'src/layouts/BuildLayout.astro'])
     assert.doesNotMatch(read(f), /noindex|nofollow/, f);
-  assert.ok(read('astro.config.mjs').includes("sitemap({ filter: (page) => !excluded.has(new URL(page).pathname) })"));
+  assert.match(read('astro.config.mjs'), /integrations: \[mdx\(\), sitemap\(\)\]/);
 });
 
 test('project and essay pages: the address, the heading and the body stay with the page; only the frame changed', () => {
@@ -302,16 +299,11 @@ test('video sync workflow: off until switched on, least privilege, and the two c
   assert.match(wf, /git add src\/data\/videos\.json src\/assets\/videos\n/, 'commits only the archive and thumbnails');
 });
 
-test('Digest wording: no page says it still publishes daily while publishing is paused', () => {
-  assert.match(read('.github/workflows/pipeline.yml'), /^ {2}# schedule:/m, 'the publishing schedule is commented out');
-  const blog = read('src/pages/blog/index.astro'), disclosure = read('src/pages/disclosure.astro'), llms = read('src/pages/llms.txt.ts'), feed = read('src/pages/rss.xml.ts');
-  assert.match(blog, /digestPaused\s*\? 'Machine-published brief on AI systems, papers, and operator news\. Built and owned by Ken Ashe\. Not personally edited before publish\. Publishing is currently paused\.'/);
-  assert.equal((blog.match(/\{brief\}/g) ?? []).length, 2, 'the same line in the page and its meta description');
-  assert.ok(!/daily/i.test(disclosure)); assert.match(disclosure, /Publishing is currently paused; everything already published stays online\./);
-  for (const src of [llms, feed]) assert.ok(!/(?<!\? '' : ')daily(?! brief \(automated\)')/.test(src.replace(/digestPaused \? '' : 'daily '/g, '')), 'daily appears only on the not-paused side');
-  assert.match(llms, /Publishing is currently paused; the archive remains online\./); assert.match(feed, /Publishing is currently paused\./);
-  // Identity wording is deliberately untouched here.
-  assert.match(llms, /'# Ken Ashe — AI application builder'/);
+test('the LLM map links only to retained sections and preserves identity wording', () => {
+  const llms = read('src/pages/llms.txt.ts');
+  assert.ok(llms.includes('# Ken Ashe — AI application builder'));
+  assert.ok(llms.includes('/writing/rss.xml'));
+  for (const path of ['/blog/', '/llms-full.txt', 'getCollection']) assert.ok(!llms.includes(path));
 });
 
 // ---- Post-review refinements (November 30, 2026)

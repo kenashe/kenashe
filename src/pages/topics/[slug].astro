@@ -1,8 +1,6 @@
 ---
-import { getCollection } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import JsonLd from '../../components/JsonLd.astro';
-import FormattedDate from '../../components/FormattedDate.astro';
 import { topics } from '../../data/topics';
 import { personKenAshe, websiteKenAshe } from '../../data/schema';
 import { SITE_URL } from '../../consts';
@@ -12,25 +10,6 @@ export async function getStaticPaths() {
 }
 
 const { topic } = Astro.props;
-const all = await getCollection('blog', ({ data }) => (import.meta.env.PROD ? !data.draft : true));
-const fam = new Set(topic.family);
-const posts = all
-  .filter((p) => (p.data.tags ?? []).some((t) => fam.has(t)))
-  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
-
-// The newest deep-dive pillar in this beachhead is featured at the top ("Start here")
-// and pulled out of the chronological list below.
-const pillar = posts.find((p) => (p.data.tags ?? []).includes('deep-dive'));
-const listPosts = pillar ? posts.filter((p) => p.id !== pillar.id) : posts;
-
-// Rich entries for the newest posts; every older matching post stays directly linked from
-// this page (no pagination) in a lightweight date + title list.
-const RECENT_HUB = 30;
-const recentPosts = listPosts.slice(0, RECENT_HUB);
-const earlierPosts = listPosts.slice(RECENT_HUB);
-const dayLabel = (d: Date) =>
-  d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-
 const url = new URL(`/topics/${topic.slug}/`, SITE_URL).toString();
 const collectionSchema = {
   '@type': 'CollectionPage',
@@ -41,16 +20,6 @@ const collectionSchema = {
   isPartOf: { '@id': 'https://kenashe.ai/#website' },
   about: { '@id': 'https://kenashe.ai/#ken-ashe' },
   inLanguage: 'en-US',
-  mainEntity: {
-    '@type': 'ItemList',
-    numberOfItems: posts.length,
-    itemListElement: posts.slice(0, 50).map((p, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      url: new URL(`/blog/${p.id}/`, SITE_URL).toString(),
-      name: p.data.title,
-    })),
-  },
 };
 const breadcrumbSchema = {
   '@type': 'BreadcrumbList',
@@ -83,59 +52,7 @@ const hubSchema = {
       <p class="mark" aria-hidden="true">// topic</p>
       <h1>{topic.title}</h1>
       <p class="intro">{topic.intro}</p>
-      <p class="count">{posts.length} {posts.length === 1 ? 'post' : 'posts'}</p>
     </header>
-
-    {
-      pillar && (
-        <a class="pillar" href={`/blog/${pillar.id}/`}>
-          <span class="pillar-mark">Start here · Deep dive</span>
-          <span class="pillar-title">{pillar.data.title}</span>
-          <span class="pillar-desc">{pillar.data.description}</span>
-        </a>
-      )
-    }
-
-    {
-      recentPosts.length > 0 && (
-        <section aria-labelledby="recent-h">
-          <h2 id="recent-h" class="list-h">
-            Recent articles <span class="list-count">({recentPosts.length})</span>
-          </h2>
-          <ul class="hub-list">
-            {recentPosts.map((p) => (
-              <li>
-                <a href={`/blog/${p.id}/`}>
-                  <span class="t">{p.data.title}</span>
-                  <span class="d">{p.data.description}</span>
-                  <FormattedDate date={p.data.pubDate} />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )
-    }
-
-    {
-      earlierPosts.length > 0 && (
-        <section class="earlier" aria-labelledby="earlier-h">
-          <h2 id="earlier-h" class="list-h">
-            Earlier articles <span class="list-count">({earlierPosts.length})</span>
-          </h2>
-          <ul class="earlier-list">
-            {earlierPosts.map((p) => (
-              <li>
-                <a href={`/blog/${p.id}/`}>
-                  <time datetime={p.data.pubDate.toISOString().slice(0, 10)}>{dayLabel(p.data.pubDate)}</time>
-                  <span class="earlier-title">{p.data.title}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )
-    }
   </div>
 </BaseLayout>
 
@@ -187,152 +104,5 @@ const hubSchema = {
     color: var(--fg);
     margin: 0 0 1.25rem;
     max-width: 40rem;
-  }
-  .count {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
-    margin: 0;
-  }
-  .pillar {
-    display: block;
-    padding: 1.5rem 1.75rem;
-    margin: 0 0 2.5rem;
-    border: 1px solid var(--border);
-    border-left: 3px solid var(--accent);
-    border-radius: 0.5rem;
-    background: var(--surface, rgba(127, 127, 127, 0.05));
-    text-decoration: none;
-    color: inherit;
-    transition: border-color 150ms ease, transform 150ms ease;
-  }
-  .pillar:hover {
-    border-left-color: var(--accent);
-    transform: translateY(-2px);
-  }
-  .pillar:hover .pillar-title {
-    color: var(--accent);
-  }
-  .pillar-mark {
-    display: block;
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--accent);
-    margin: 0 0 0.6rem;
-  }
-  .pillar-title {
-    display: block;
-    font-family: var(--font-display);
-    font-size: 1.5rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-    color: var(--fg);
-    margin: 0 0 0.5rem;
-  }
-  .pillar-desc {
-    display: block;
-    font-family: var(--font-sans);
-    font-size: 1rem;
-    line-height: 1.55;
-    color: var(--muted);
-  }
-  .hub-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-  .hub-list li {
-    border-top: 1px solid var(--border);
-  }
-  .hub-list a {
-    display: block;
-    padding: 1.25rem 0;
-    text-decoration: none;
-    color: inherit;
-    transition: color 150ms ease;
-  }
-  .hub-list a:hover .t {
-    color: var(--accent);
-  }
-  .hub-list .t {
-    display: block;
-    font-family: var(--font-display);
-    font-size: 1.125rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--fg);
-    margin: 0 0 0.35rem;
-  }
-  .hub-list .d {
-    display: block;
-    font-family: var(--font-sans);
-    font-size: 0.9375rem;
-    color: var(--muted);
-    line-height: 1.5;
-    margin: 0 0 0.5rem;
-  }
-  .hub-list :global(time) {
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--muted);
-  }
-  .list-h {
-    font-family: var(--font-display);
-    font-size: 1.375rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    margin: 0 0 0.75rem;
-    color: var(--fg);
-  }
-  .list-count {
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 400;
-    color: var(--muted);
-    margin-left: 0.3rem;
-    font-variant-numeric: tabular-nums;
-  }
-  .earlier {
-    margin-top: 3rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--border);
-  }
-  .earlier-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .earlier-list li {
-    border-top: 1px solid var(--border);
-  }
-  .earlier-list a {
-    display: flex;
-    gap: 1rem;
-    align-items: baseline;
-    padding: 0.45rem 0;
-    text-decoration: none;
-    color: var(--fg);
-    font-family: var(--font-sans);
-    font-size: 0.9375rem;
-    line-height: 1.4;
-  }
-  .earlier-list time {
-    flex: 0 0 6.5rem;
-    font-family: var(--font-mono);
-    font-size: 0.6875rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
-  .earlier-list a:hover .earlier-title {
-    color: var(--accent);
   }
 </style>

@@ -63,14 +63,6 @@ test('homepage headshot is the first content image, eager and sized, with no dup
   assert.match(home, /@media \(max-width: 360px\)[\s\S]*?\.hero-lead \{ grid-column: 1 \/ -1; grid-row: 4;/, 'narrow phones stack the lead below the portrait');
 });
 
-test('only the Digest hero loads eagerly; layout order stays unchanged', () => {
-  const post = read('src/layouts/BlogPost.astro');
-  assert.ok(post.includes('loading="eager"'));
-  assert.ok(post.includes('fetchpriority="high"'));
-  assert.ok(post.indexOf('<aside class="auto-note"') < post.indexOf('<figure class="hero-image"'));
-  assert.ok(post.indexOf('<figure class="hero-image"') < post.indexOf('<header class="post-header"'));
-});
-
 test('sponsored offer is linked and makes no promise of a positive review', () => {
   // The offer is linked from the footer of every page (it was a line on the old homepage).
   assert.ok(read('src/components/Footer.astro').includes("{ label: 'Work with me', href: '/work/' }"));

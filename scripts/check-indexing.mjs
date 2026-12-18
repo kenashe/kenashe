@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Post-build check of the search indexing policy (src/utils/indexing.ts).
+// Post-build check of the search indexing policy and retired Digest routes.
 // Usage: npm run build && npm run check:indexing        (reads ./dist, changes nothing)
 //
 // Fails (exit 1) if any built page disagrees with the policy:
-//   - a thin tag listing without noindex, or an eligible page with it
+//   - a retired response that leaks into the build, sitemap or internal links
 //   - a noindex page listed in the sitemap, or an indexable page missing from it
 //   - a page whose canonical is not its own URL
 //   - robots.txt that disallows anything or omits the sitemap
@@ -15,20 +15,9 @@ const SITE = 'https://kenashe.ai';
 const DIST = process.argv[2] ?? 'dist';
 const errors = [];
 const fail = (m) => errors.push(m);
-// Independently verify tag eligibility from actual linked articles in the rendered list.
-const indexable = (path, html) => {
-  if (!/^\/blog\/tags\/[^/]+\/$/.test(path)) return true;
-  const list = html.match(/<ul class="tag-posts"[^>]*>([\s\S]*?)<\/ul>/)?.[1];
-  if (list === undefined) { fail(`missing tag article list: ${path}`); return false; }
-  const urls = new Set(Array.from(list.matchAll(/href="(\/blog\/[^/"?#]+\/)"/g), m => m[1]));
-  return urls.size >= 3;
-};
+const retired = (path) => /^\/(?:blog(?:\/|$)|rss\.xml(?:\/|$)|llms-full\.txt(?:\/|$))/.test(path);
 const category = (p) =>
-  p === '/blog/' ? 'Digest landing page'
-  : p === '/blog/tags/' ? 'Digest tag directory'
-  : p.startsWith('/blog/tags/') ? 'Digest tag pages'
-  : p.startsWith('/blog/') ? 'Digest posts'
-  : p.startsWith('/topics/') ? 'Digest topic hubs'
+  p.startsWith('/topics/') ? 'Topic hubs'
   : p === '/writing/' || p === '/building/' ? 'Section indexes'
   : p.startsWith('/writing/') ? 'Essays and tutorials'
   : p.startsWith('/building/') ? 'Build pages'
@@ -44,6 +33,8 @@ const files = [];
   }
 })(DIST);
 const fileSet = new Set(files.map((f) => '/' + relative(DIST, f).split(sep).join('/')));
+
+for (const path of fileSet) if (retired(path)) fail(`retired path was built: ${path}`);
 
 const pages = new Map(); // url path -> html
 for (const f of files) {
@@ -80,13 +71,10 @@ for (const [path, html] of pages) {
   const robots = (html.match(/<meta name="robots" content="([^"]*)"/) ?? [])[1] ?? '';
   const noindex = /noindex/.test(robots);
   const canonical = (html.match(/<link rel="canonical" href="([^"]*)"/) ?? [])[1];
-  const want = indexable(path, html);
   if (noindex) bump(cat, 'noindex');
   if (sitemapLocs.has(path)) bump(cat, 'inSitemap');
-  if (want && noindex) fail(`eligible page is noindex: ${path}`);
-  if (!want && !noindex) fail(`thin tag listing is missing noindex: ${path}`);
-  if (!want && robots !== 'noindex, follow') fail(`unexpected robots value "${robots}": ${path}`);
-  if (want && !sitemapLocs.has(path)) fail(`indexable page missing from sitemap: ${path}`);
+  if (noindex) fail(`eligible page is noindex: ${path}`);
+  if (!sitemapLocs.has(path)) fail(`indexable page missing from sitemap: ${path}`);
   if (!want && sitemapLocs.has(path)) fail(`noindex page listed in sitemap: ${path}`);
   if (canonical !== SITE + path) fail(`canonical mismatch on ${path}: ${canonical}`);
   for (const [, href] of html.matchAll(/<a\s[^>]*?href="([^"#?]+)[^"]*"/g)) {
@@ -94,7 +82,7 @@ for (const [path, html] of pages) {
     if (href.startsWith('/')) target = href;
     else if (href.startsWith(SITE + '/') || href === SITE) target = new URL(href).pathname;
     else continue;
-    if (!resolves(target)) broken.set(target, (broken.get(target) ?? 0) + 1);
+    if (retired(target) || !resolves(target)) broken.set(target, (broken.get(target) ?? 0) + 1);
   }
 }
 for (const p of sitemapLocs) if (!pages.has(p)) fail(`sitemap lists a URL that was not built: ${p}`);
