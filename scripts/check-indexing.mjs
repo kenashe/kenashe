@@ -75,7 +75,6 @@ for (const [path, html] of pages) {
   if (sitemapLocs.has(path)) bump(cat, 'inSitemap');
   if (noindex) fail(`eligible page is noindex: ${path}`);
   if (!sitemapLocs.has(path)) fail(`indexable page missing from sitemap: ${path}`);
-  if (!want && sitemapLocs.has(path)) fail(`noindex page listed in sitemap: ${path}`);
   if (canonical !== SITE + path) fail(`canonical mismatch on ${path}: ${canonical}`);
   for (const [, href] of html.matchAll(/<a\s[^>]*?href="([^"#?]+)[^"]*"/g)) {
     let target;
