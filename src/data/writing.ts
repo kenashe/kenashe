@@ -206,6 +206,15 @@ export interface ExternalArticle {
 
 export const externalArticles: ExternalArticle[] = [
   {
+    title: 'How To Know When Your Side Business Is Ready To Become Full Time',
+    url: 'https://www.forbes.com/councils/forbesbusinesscouncil/2026/12/22/how-to-know-when-your-side-business-is-ready-to-become-full-time/',
+    publication: 'Forbes',
+    site: 'Forbes.com',
+    via: 'Forbes Business Council',
+    published: '2026-12-22',
+    dek: 'A three-month income benchmark made one founder’s leap from a 20-year corporate career measurable: what rolling averages, cash flow and motivation taught him about deciding when a side business can replace a paycheck.',
+  },
+  {
     title: 'Why Your Business Still Needs A Domain It Controls',
     url: 'https://www.forbes.com/councils/forbesbusinesscouncil/2026/11/30/why-your-business-still-needs-a-domain-it-controls/',
     publication: 'Forbes',
