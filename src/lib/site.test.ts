@@ -315,7 +315,7 @@ test('recent writing: the three most recently published pieces, by original date
   // One list, newest first by ORIGINAL publication date, whatever order the records are written in.
   const dates = s.writing.map((w) => w.published); assert.deepEqual(dates, [...dates].sort().reverse());
   assert.deepEqual(s.homeWriting.map((w) => w.id), s.writing.slice(0, 3).map((w) => w.id), 'the homepage shows the first three of the same list the Writing page shows');
-  assert.deepEqual(s.homeWriting.map((w) => w.title), ['Why Your Business Still Needs A Domain It Controls', '4 Tips for Making AI Videos That Feel Like Films', 'How to Solve the Bambu Lab Burr Puzzle (Step-by-Step Assembly Guide)']);
+  assert.deepEqual(s.homeWriting.map((w) => w.title), ['How To Know When Your Side Business Is Ready To Become Full Time', 'Why Your Business Still Needs A Domain It Controls', '4 Tips for Making AI Videos That Feel Like Films']);
   const shuffled = withWriting([...essays].reverse(), [...externalArticles].reverse());
   assert.deepEqual(shuffled.writing.map((w) => w.id), s.writing.map((w) => w.id), 'record order does not matter');
   // The cause of the wrong list: essays that go with a video shown higher up were being skipped. They no longer are.
@@ -343,15 +343,15 @@ test('recent writing: the three most recently published pieces, by original date
 test('recent writing: adding one record updates the homepage, the Writing page and the Newsroom list', () => {
   const s = site();
   // 1. a new article published elsewhere
-  const ext: ExternalArticle = { title: 'A New Article Somewhere Else', url: 'https://www.example.com/a-new-article/', publication: 'Example Magazine', site: 'Example.com', published: '2026-12-05', dek: 'What it says.' };
+  const ext: ExternalArticle = { title: 'A New Article Somewhere Else', url: 'https://www.example.com/a-new-article/', publication: 'Example Magazine', site: 'Example.com', published: '2026-12-23', dek: 'What it says.' };
   let t = withWriting(essays, [...externalArticles, ext]); // added at the END of the list on purpose
   assert.equal(t.homeWriting[0].title, ext.title); assert.equal(t.writing[0].title, ext.title);
   assert.deepEqual(t.homeWriting.slice(1).map((w) => w.id), s.homeWriting.slice(0, 2).map((w) => w.id), 'the previous first two move down; the third drops off');
-  assert.deepEqual(t.homeWriting[0].external, { publication: 'Example Magazine', site: 'Example.com', via: null }); assert.equal(t.homeWriting[0].route, ext.url); assert.equal(t.homeWriting[0].dateLabel, 'December 5, 2026');
+  assert.deepEqual(t.homeWriting[0].external, { publication: 'Example Magazine', site: 'Example.com', via: null }); assert.equal(t.homeWriting[0].route, ext.url); assert.equal(t.homeWriting[0].dateLabel, 'December 23, 2026');
   // 2. a new essay on this site
-  const essay: EssayRecord = { slug: 'a-new-essay', title: 'A New Essay Here', date: 'December 9, 2026', published: '2026-12-09', dek: 'About something.' };
+  const essay: EssayRecord = { slug: 'a-new-essay', title: 'A New Essay Here', date: 'December 24, 2026', published: '2026-12-24', dek: 'About something.' };
   t = withWriting([...essays, essay], [...externalArticles, ext]);
-  assert.deepEqual(t.homeWriting.map((w) => w.title), ['A New Essay Here', 'A New Article Somewhere Else', 'Why Your Business Still Needs A Domain It Controls']);
+  assert.deepEqual(t.homeWriting.map((w) => w.title), ['A New Essay Here', 'A New Article Somewhere Else', 'How To Know When Your Side Business Is Ready To Become Full Time']);
   assert.equal(t.homeWriting[0].route, '/writing/a-new-essay/'); assert.equal(t.homeWriting[0].external, null);
   // 3. an older article added later lands in its own place and leaves the homepage alone
   t = withWriting(essays, [...externalArticles, { ...ext, published: '2019-03-01' }]);
@@ -368,16 +368,19 @@ test('recent writing: adding one record updates the homepage, the Writing page a
   const newsroom = read('src/pages/newsroom/index.astro');
   assert.match(newsroom, /const bylineList = bylines\(\);/); assert.match(newsroom, /bylineList\.map\(\(b\) => \(/); assert.match(newsroom, /const bylineSchema = bylineList\.map/);
   assert.ok(!newsroom.includes('notablemen.com/blog/'), 'no hand-written byline entries remain on the page');
-  const b = bylines(); assert.deepEqual(b.map((x) => x.published), [...b.map((x) => x.published)].sort().reverse()); assert.equal(b.length, 8);
+  const b = bylines(); assert.deepEqual(b.map((x) => x.published), [...b.map((x) => x.published)].sort().reverse()); assert.equal(b.length, 9);
 });
 
 test('Forbes: the article and the profile are recorded once, labelled accurately, and appear where they should', () => {
-  const article = externalArticles.find((x) => x.publication === 'Forbes')!;
+  const article = externalArticles.find((x) => x.published === '2026-11-30')!;
   assert.deepEqual({ ...article, dek: '' }, { title: 'Why Your Business Still Needs A Domain It Controls', url: 'https://www.forbes.com/councils/forbesbusinesscouncil/2026/11/30/why-your-business-still-needs-a-domain-it-controls/', publication: 'Forbes', site: 'Forbes.com', via: 'Forbes Business Council', published: '2026-11-30', dek: '' });
   assert.ok(article.dek.length > 60 && article.dek.length < 320, 'a short description');
   for (const sentence of ['I’ve spent years building websites', 'Build on an address you control', 'Use other platforms to grow, but keep an address']) assert.ok(!article.dek.includes(sentence), 'in our own words, not the article’s');
+  const latest = externalArticles.find((x) => x.published === '2026-12-22')!;
+  assert.deepEqual({ ...latest, dek: '' }, { title: 'How To Know When Your Side Business Is Ready To Become Full Time', url: 'https://www.forbes.com/councils/forbesbusinesscouncil/2026/12/22/how-to-know-when-your-side-business-is-ready-to-become-full-time/', publication: 'Forbes', site: 'Forbes.com', via: 'Forbes Business Council', published: '2026-12-22', dek: '' });
+  assert.ok(latest.dek.length > 60 && latest.dek.length < 320, 'a short description for the newest byline too');
   const s = site(); const row = s.homeWriting[0];
-  assert.equal(row.route, article.url); assert.deepEqual(row.external, { publication: 'Forbes', site: 'Forbes.com', via: 'Forbes Business Council' }); assert.equal(s.writing[0], row); assert.equal(bylines()[0], article);
+  assert.equal(row.route, latest.url); assert.deepEqual(row.external, { publication: 'Forbes', site: 'Forbes.com', via: 'Forbes Business Council' }); assert.equal(s.writing[0], row); assert.equal(bylines()[0], latest); assert.ok(bylines().includes(article));
   const rowSrc = read('src/components/EssayEntry.astro');
   assert.match(rowSrc, /Published in \{x\.publication\}\{x\.via && ` \(\$\{x\.via\}\)`\}/); assert.match(rowSrc, /target: '_blank', rel: 'noopener'/);
   // The profile: Person sameAs, About, Media Kit. The relationship is membership and contribution, never coverage.
