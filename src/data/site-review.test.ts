@@ -68,7 +68,8 @@ test('sponsored offer is linked and makes no promise of a positive review', () =
   assert.ok(read('src/components/Footer.astro').includes("{ label: 'Work with me', href: '/work/' }"));
   const work = read('src/pages/work.astro');
   assert.ok(work.includes('Payment covers the agreed work, not a positive review.'));
-  assert.ok(work.replace(/\s+/g, ' ').includes('not a placement in the automated Digest'));
+  assert.match(work, /A hands-on test and one original article on this site/);
+  assert.doesNotMatch(work, /automated Digest/i);
   assert.ok(work.includes('budget'));
   assert.ok(work.includes('mailto:hello@kenashe.ai'));
 });

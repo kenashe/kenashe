@@ -2,11 +2,7 @@ import rss from '@astrojs/rss';
 import type { APIContext } from 'astro';
 import { essays, DEFAULT_AUTHORSHIP } from '../../data/writing';
 
-// Feed of Ken's own essays under /writing/, kept separate from the automated Digest feed
-// at /rss.xml. Blog directories (ooh.directory, Kagi Small Web, blogroll.org,
-// indieblog.page and similar) only list personally written blogs, and the Digest feed is
-// labelled machine-published, so this feed is the one to submit to them.
-//
+// Feed of Ken’s original essays under /writing/.
 // It reads src/data/writing.ts, the same list the /writing/ index renders, so adding an
 // essay there adds it here. Each item carries its authorship label as a category.
 export async function GET(context: APIContext) {
@@ -23,7 +19,7 @@ export async function GET(context: APIContext) {
   return rss({
     title: 'Ken Ashe: Writing',
     description:
-      'Essays by Ken Ashe, an AI application builder, CPA and PMP: what he builds, what breaks, and what he learns. Separate from the automated KenAshe Digest.',
+      'Essays by Ken Ashe, an AI application builder, CPA and PMP: what he builds, what breaks, and what he learns.',
     site: context.site!,
     items,
   });

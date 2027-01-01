@@ -4,8 +4,7 @@
 Actions publishing workflow are retired. The remaining pipeline notes below are
 historical; do not re-enable publishing. `/blog/*` returns HTTP 410 in production.
 
-The site at **[kenashe.ai](https://kenashe.ai)** plus the autonomous content
-pipeline that writes it. This repo is the source of truth for both.
+The site at **[kenashe.ai](https://kenashe.ai)** and the preserved source for its retired automated publishing experiment.
 
 > This repository doubles as the GitHub **profile** repo for `kenashe`, so the root
 > `README.md` is the profile page. **This file is the project entry point.**
@@ -21,18 +20,15 @@ Two things in one repo:
 
 | | |
 |---|---|
-| **The site** (`src/`) | Astro 6 + Tailwind 4 + MDX, statically built, deployed on Vercel. Ken's brand surfaces (home, Building, Writing, hubs) plus the Digest archive (600+ machine-published posts). |
-| **The pipeline** (`pipeline/`) | A TypeScript job that runs daily on GitHub Actions: reads ~36 AI feeds, clusters them into stories, de-duplicates against everything already published, writes and self-reviews posts with LLMs, generates images, commits the MDX, and triggers a deploy. |
+| **The site** (`src/`) | Astro 6 + Tailwind 4 + MDX, statically built, deployed on Vercel. Ken's brand surfaces (home, Building, Writing, hubs); the retired archive is not part of the build. |
+| **Retired pipeline** (`pipeline/`) | Historical TypeScript job that ran daily on GitHub Actions: it read ~36 AI feeds, clustered and deduplicated stories, wrote and reviewed posts, generated images, and committed the results for deployment. |
 
-Since the 2026-08 repositioning, the machine-published feed is presented as the **Digest**
-(`/blog/`), labeled automated on every page; Ken's own surfaces (Building, Writing) lead.
-Do not "fix" the Digest back into a personal "Blog" — the split is deliberate (PRODUCT.md).
-The pipeline publishes autonomously; a human spot-checks via a Telegram digest.
+See the [retirement record](docs/migrations/digest-retirement/README.md) for the preserved archive and URL handling.
 
 ## Prerequisites
 
 - **Node >= 22.12** (both packages; the pipeline relies on native TS type-stripping)
-- **Postgres with pgvector** for production runs (Supabase/Neon). Not needed for dev.
+- **Postgres with pgvector** was used by the retired pipeline. Not needed for the site.
 - API keys — see [`pipeline/.env.example`](pipeline/.env.example). None needed for the
   degraded dev paths below.
 
@@ -49,7 +45,7 @@ npm run build      # production build — run this before pushing site changes
 `npm run build` is the only real check on `.astro` files. **Always run it before pushing**;
 a broken content file fails the Vercel build and takes the site's newest deploy with it.
 
-### The pipeline
+### The retired pipeline (local reference only)
 
 ```sh
 cd pipeline && npm install
@@ -62,17 +58,9 @@ npm run run:shadow     # full dry run: file store, no publishing
 `run:shadow` degrades gracefully without keys — connectors that need them return nothing,
 images are skipped, and nothing is committed.
 
-## Running it for real
+## Publishing
 
-Production runs happen on GitHub Actions, not locally. See
-**[ARCHITECTURE.md § Deployment & operations](ARCHITECTURE.md#deployment--operations)** for
-the runbook. Short version:
-
-1. Secrets live in **Settings → Secrets and variables → Actions**.
-2. The whole workflow is gated by repo **variable** `PIPELINE_ENABLED=true`. Set it to
-   anything else to pause all runs without editing code.
-3. Cron `0 13 * * *` (13:00 UTC) publishes **live**. Manual dispatch defaults to **shadow**,
-   which writes drafts to the `pipeline-shadow` branch and publishes nothing.
+The Digest has no production schedule or manual dispatch. Do not restore its workflow. The original writing and project pages ship with the site, and the YouTube sync remains separate.
 
 ## Deployment
 
@@ -87,13 +75,11 @@ The site auto-deploys from `master` via Vercel's GitHub integration — no deplo
 
 ```
 src/                     Astro site
-  pages/                 routes (blog, topics hubs, building, llms.txt, robots.txt)
-  layouts/BlogPost.astro post layout + Article/Person/WebSite JSON-LD
+  pages/                 routes (writing, topic hubs, building, llms.txt, robots.txt)
   data/                  builds.ts (projects), writing.ts (essays), videos.json (synced),
                          home.ts (homepage choices), topics, schema.ts (canonical entities)
   lib/                   site-model.ts (what the homepage shows, tested), site.ts, images.ts
   components/site/       cards, player and follow row of the 2026-11 creator-site design
-  content/blog/          544 published posts (.mdx, pipeline-generated)
 pipeline/
   src/                   the job (see ARCHITECTURE.md for the stage map)
   config/sources.yaml    the feed registry
@@ -102,7 +88,7 @@ pipeline/
   test/                  unit tests
 measurement/             monthly answer-engine visibility check (frozen queries + results)
 scripts/sync-videos.mjs  YouTube → src/data/videos.json + src/assets/videos/ (docs/video-sync.md)
-.github/workflows/       the daily job, the monthly visibility check, the 30-minute video sync
+.github/workflows/       the monthly visibility check and video sync
 ```
 
 ## Where knowledge lives

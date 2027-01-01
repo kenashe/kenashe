@@ -1,6 +1,6 @@
 export type Project = {
   title: string;
-  status: 'LIVE' | 'SHIPPED';
+  status: 'LIVE' | 'SHIPPED' | 'RETIRED';
   dek: string;
   // Plain-English summary, one or two sentences. Shown on project cards, on the homepage and as the
   // opening line of the project's page. Optional: when absent, `dek` is used.

@@ -41,3 +41,18 @@ test('410 handler sends exact status, headers and GET body with an empty HEAD bo
     assert.equal(await response.text(), method === 'GET' ? '410 Gone' : '');
   }
 });
+
+test('the retained essays identify the retirement without dropping original writing or promoting the old archive', () => {
+  const note = read('src/components/DigestRetirementNote.astro');
+  assert.match(note, /datetime="2026-12-18"/);
+  assert.match(note, /href="\/building\/autonomous-ai-blog\/"/);
+  for (const slug of ['the-digest-is-the-system', 'my-automated-blog-got-cited']) {
+    const essay = read(`src/pages/writing/${slug}/index.astro`);
+    assert.match(essay, /<DigestRetirementNote \/>/);
+    assert.doesNotMatch(essay, /href="(?:https:\/\/kenashe\.ai)?\/blog(?:\/|")/);
+  }
+  assert.doesNotMatch(read('src/pages/writing/rss.xml.ts'), /automated KenAshe Digest|link:\s*`\/blog/);
+  assert.doesNotMatch(read('src/pages/llms.txt.ts'), /\$\{base\}\/blog\//);
+  assert.ok(!existsSync(new URL('../public/blog-cleanup-sitemap.xml', import.meta.url)));
+  assert.equal((read('docs/migrations/digest-retirement/blog-cleanup-sitemap.xml').match(/<loc>/g) ?? []).length, 1399);
+});

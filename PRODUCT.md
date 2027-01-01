@@ -1,7 +1,6 @@
 # Product
 
-What kenashe.ai is for, who it serves, and the editorial rules that constrain everything the
-pipeline writes. Change code freely; change the things on this page deliberately.
+What kenashe.ai is for, who it serves, and the site’s editorial rules. The historical Digest’s editorial design is preserved below. Change code freely; change the things on this page deliberately.
 
 ---
 
@@ -18,15 +17,10 @@ everywhere: *AI application builder*. Trust line:
 1. **Building** — the canonical body of work: dated project write-ups with stacks and honest
    failure notes. This is the funnel: the right visitor emails `hello@kenashe.ai` or looks at
    Lucky Domains.
-2. **Writing** — rare, human-written essays. Everything there is by Ken's hand.
-3. **The Digest** (`/blog/`) — the autonomous publisher's archive. It is a *labeled subsystem*
-   and an exhibit of a system Ken shipped, not his editorial voice and not the public face of
-   the site. Every digest page carries a visible "automated" label and byline.
+2. **Writing** — original essays directed and edited by Ken, with authorship and AI assistance disclosed per piece.
+3. **Videos** — practical AI explainers and project videos.
 
-Discoverability (LLMs/search reaching for the topics, not just the name) remains a goal, but
-it is served by the hubs, entity graph and measurement loop — not by presenting volume as a
-personal brand. **Nav and bylines must keep the human/machine split obvious**; do not rename
-the Digest back to "Blog" or restore it as the primary nav item.
+The automated Digest was an experiment, not Ken’s editorial voice. It ended on December 18, 2026; the public archive was removed and `/blog/*` returns 410. Preserve the project write-up, historical essays, and disclosures without bringing back the workflow or archive.
 
 The second goal drives an unusual amount of the architecture: topic hubs, related-post
 linking, entity/provenance schema, `llms.txt`, and an AI-crawler-friendly `robots.txt`.
@@ -35,8 +29,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Beachheads
 
 Four locked topics. Each has an evergreen hub page (`src/data/topics.ts`) that aggregates a
-family of tags, leads with an owned point of view, and pins the newest deep-dive as a
-"Start here" pillar.
+first-party writing and project links, with an original introduction.
 
 | Hub | Canonical tag | Angle |
 |---|---|---|
@@ -45,11 +38,13 @@ family of tags, leads with an owned point of view, and pins the newest deep-dive
 | **Building With AI** | `building-with-ai` | Building in public: what shipped, what broke, the plumbing that decided it. |
 | **AI × Digital Assets** | `digital-assets` | Where AI collides with domains and crypto, read clear-eyed by a domains operator. |
 
-Two of these needed structural help to exist at all — see
-[DECISIONS.md](DECISIONS.md#d8). Marketing and digital-assets each get a **reserved daily
-slot**; all four rotate for the weekly pillar.
+In the retired Digest, marketing and digital assets had reserved daily slots and all four topics rotated for weekly pillars ([D8](DECISIONS.md#d8)).
 
-## Content shape
+## Historical Digest editorial design (retired)
+
+The content, grading, and operating rules below describe the experiment while it ran. They are not current publishing instructions.
+
+### Content shape
 
 | Tier | Length | Cadence |
 |---|---|---|

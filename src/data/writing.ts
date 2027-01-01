@@ -118,7 +118,7 @@ export const essays: Essay[] = [
     title: 'My automated blog got cited. Am I helping kill the internet?',
     date: 'September 15, 2026',
     published: '2026-09-15',
-    dek: 'An AI-assisted news site cited my automated Digest. What that citation proves, what it does not, and why a backlink does not need to become an endorsement.',
+    dek: 'An AI-assisted news site cited my now-retired automated Digest. What that citation proves, what it does not, and why a backlink does not need to become an endorsement.',
     authorship: 'Human-directed, AI-assisted',
     image: {
       file: 'my-automated-blog-got-cited.jpg',
@@ -155,7 +155,7 @@ export const essays: Essay[] = [
     title: 'The digest is the system. Building is the work.',
     date: 'August 28, 2026',
     published: '2026-08-28',
-    dek: 'Why the autonomous blog stops being the public face of this site, and what stands behind it instead.',
+    dek: 'Why I stopped leading with my autonomous blog while it was still running, and what I chose to put first instead. The experiment has since been retired.',
     image: {
       file: 'the-digest-is-the-system.jpg',
       alt: 'Illustration in two panels. Left, labeled The Digest: the system, robotic arms in a glass case assemble a stack of posts from a chip fed by source icons, marked 600+ posts. Right, labeled Building: the record, a typewriter on a workbench holds a page reading My real name, Building, Work, beside a notebook and pen.',
@@ -237,7 +237,7 @@ export const externalArticles: ExternalArticle[] = [
     publication: 'HackerNoon',
     site: 'HackerNoon.com',
     published: '2026-09-16',
-    dek: 'An AI-assisted news site cited an article from the automated Digest. What that citation proves, what it does not, and why a backlink does not need to become an endorsement.',
+    dek: 'An AI-assisted news site cited an article from the now-retired automated Digest. What that citation proves, what it does not, and why a backlink does not need to become an endorsement.',
     versionOf: 'my-automated-blog-got-cited',
   },
   {

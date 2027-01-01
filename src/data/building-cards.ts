@@ -4,12 +4,12 @@ import { projects, type Project } from './builds';
 // case study; the simplified Building page has one category, no case studies).
 const autonomousBlog: Project = {
   title: 'Autonomous AI blog',
-  status: 'SHIPPED',
-  dek: "Scanned the day's AI sources, clustered them into distinct stories, and published only the drafts that cleared an editorial quality gate, without manual approval. Publishing is currently paused.",
-  summary: "An experiment in automated publishing: a system that read the day’s AI news, wrote articles and published only the ones that passed a quality check. It published about 1,400 articles. Publishing is currently paused.",
+  status: 'RETIRED',
+  dek: "The retired pipeline selected, wrote and reviewed AI news stories, and published only the drafts that cleared its editorial quality gate.",
+  summary: "An experiment in autonomous AI publishing that produced approximately 1,400 articles. I documented how it worked, what went wrong and why I ultimately retired it.",
   stack: ['GitHub Actions', 'n8n', 'Claude Opus 4.8', 'GPT-5.5', 'Gemini 3.1 Pro', 'pgvector'],
   shippedAt: 'Jun 2026',
-  metric: 'publishing paused',
+  footer: ['Launched Jun 2026', 'Retired Dec 2026'],
   link: '/building/autonomous-ai-blog/',
   video: 'DcXaGn-NsgY',
 };

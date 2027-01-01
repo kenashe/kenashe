@@ -27,7 +27,7 @@ export const home: HomeSettings = {
   hide: [],
   corrections: {
     'video:DcXaGn-NsgY': {
-      summary: 'A look back at my autonomous AI blog and its results. Publishing is currently paused.',
+      summary: 'A look back at my autonomous AI publishing experiment, the roughly 1,400 articles it published, and what happened to search visibility. I later retired the experiment and removed its archive.',
     },
   },
 };
