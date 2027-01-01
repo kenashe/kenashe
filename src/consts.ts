@@ -26,11 +26,14 @@ export const SOCIAL: { label: string; href: string }[] = [
   { label: 'TikTok', href: 'https://www.tiktok.com/@ken.ashe' },
   { label: 'Instagram', href: 'https://www.instagram.com/ken.ashe/' },
   { label: 'Facebook', href: 'https://www.facebook.com/kenasheai/' },
+  // Verified Google Search profile (profile.google.com/@kenashe), per Google's
+  // "Add a Search profile badge to your website" guidance (2027-01-01).
+  { label: 'Google Search', href: 'https://profile.google.com/@kenashe' },
   { label: 'Email', href: 'mailto:hello@kenashe.ai' },
 ];
 
-// The "follow" row (homepage, About, footer): the six places Ken posts, in this order.
-const FOLLOW_ORDER = ['YouTube', 'X', 'LinkedIn', 'Instagram', 'TikTok', 'Facebook'];
+// The "follow" row (homepage, About, footer): the seven places Ken posts, in this order.
+const FOLLOW_ORDER = ['YouTube', 'X', 'LinkedIn', 'Instagram', 'TikTok', 'Facebook', 'Google Search'];
 export const FOLLOW: { label: string; href: string }[] = FOLLOW_ORDER.map(
   (label) => SOCIAL.find((s) => s.label === label)!,
 );

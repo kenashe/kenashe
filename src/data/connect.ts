@@ -6,6 +6,7 @@
 
 /** Icons available to buttons and links (drawn in src/components/ConnectIcon.astro). */
 export type ConnectIcon =
+  | 'google'
   | 'x'
   | 'linkedin'
   | 'github'

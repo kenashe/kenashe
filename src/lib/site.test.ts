@@ -49,11 +49,12 @@ test('navigation is Projects, Videos, Writing, About; Newsroom is in the footer 
   assert.ok(!/\/blog\/|getCollection/.test(homepage), 'the homepage does not list Digest articles');
 });
 
-test('the social row uses the six verified profile addresses, in the requested order', () => {
-  assert.deepEqual(FOLLOW.map((f) => f.label), ['YouTube', 'X', 'LinkedIn', 'Instagram', 'TikTok', 'Facebook']);
+test('the social row uses the seven verified profile addresses, in the requested order', () => {
+  assert.deepEqual(FOLLOW.map((f) => f.label), ['YouTube', 'X', 'LinkedIn', 'Instagram', 'TikTok', 'Facebook', 'Google Search']);
   assert.deepEqual(FOLLOW.map((f) => f.href), [
     'https://www.youtube.com/@KenAshe', 'https://x.com/kenashe', 'https://www.linkedin.com/in/kenashe',
     'https://www.instagram.com/ken.ashe/', 'https://www.tiktok.com/@ken.ashe', 'https://www.facebook.com/kenasheai/',
+    'https://profile.google.com/@kenashe',
   ]);
   for (const f of FOLLOW) assert.ok(personKenAshe.sameAs.includes(f.href), `${f.label} is one of the profiles declared in the Person record`);
   assert.equal(new Set(SOCIAL.map((s) => s.href)).size, SOCIAL.length);
@@ -195,12 +196,15 @@ test('About: the chronology is corrected and the canonical bio and credentials a
 
 test('identity remains stable while the WebSite name reflects the approved preference', () => {
   const sha = (o: unknown) => createHash('sha256').update(JSON.stringify(o)).digest('hex');
-  // The Person record is production's (8b35b45) plus exactly one thing: the verified Forbes.com author
-  // page at the end of sameAs (Ken's request, 2026-11-30). Take that one line away and it is byte-identical.
+  // The Person record is production's (8b35b45) plus exactly two things: the verified Forbes.com
+  // author page at the end of sameAs (Ken's request, 2026-11-30) and the verified Google Search
+  // profile after it (Ken's request, 2027-01-01). Take those two lines away and it is byte-identical.
   const FORBES = 'https://www.forbes.com/councils/forbesbusinesscouncil/people/kenashe/';
-  assert.equal(personKenAshe.sameAs.at(-1), FORBES); assert.equal(personKenAshe.sameAs.filter((u) => u === FORBES).length, 1);
-  assert.equal(sha({ ...personKenAshe, sameAs: personKenAshe.sameAs.slice(0, -1) }), '78109a5c1fd7e0b31982674150568c2c14c2b404b642321e8394bde36934d2ab', 'apart from that line, personKenAshe is byte-identical to production at 8b35b45');
-  assert.equal(sha(personKenAshe), '43e23337f188573410acf35b614750f8d79838a880237cf85e465266bb897bd6', 'the record to mirror on luckydomains.io (D9)');
+  const GOOGLE = 'https://profile.google.com/@kenashe';
+  assert.equal(personKenAshe.sameAs.at(-1), GOOGLE); assert.equal(personKenAshe.sameAs.filter((u) => u === GOOGLE).length, 1);
+  assert.equal(personKenAshe.sameAs.at(-2), FORBES); assert.equal(personKenAshe.sameAs.filter((u) => u === FORBES).length, 1);
+  assert.equal(sha({ ...personKenAshe, sameAs: personKenAshe.sameAs.slice(0, -2) }), '78109a5c1fd7e0b31982674150568c2c14c2b404b642321e8394bde36934d2ab', 'apart from those two lines, personKenAshe is byte-identical to production at 8b35b45');
+  assert.equal(sha(personKenAshe), '0ad620a825b0ec9849a490ea50571d7fe1379d35b8a781af68e6a258bbe71e3a', 'the record to mirror on luckydomains.io (D9)');
   const { name, alternateName, ...websiteRest } = websiteKenAshe;
   assert.equal(name, 'Ken Ashe');
   assert.equal(alternateName, 'KenAshe.ai');
