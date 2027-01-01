@@ -156,7 +156,7 @@ test('video wording: corrections apply everywhere, stray formatting marks and tr
   assert.equal(plain('2 * 3 * 4 and snake_case_name stay'), '2 * 3 * 4 and snake_case_name stay');
   const s = model({ projects: buildingCards, essays, videos: archive, settings: home, defaultAuthorship: DEFAULT_AUTHORSHIP });
   const blog = s.all.get('video:DcXaGn-NsgY')!;
-  assert.equal(blog.summary, 'A look back at my autonomous AI blog and its results. Publishing is currently paused.');
+  assert.equal(blog.summary, 'A look back at my autonomous AI publishing experiment, the roughly 1,400 articles it published, and what happened to search visibility. I later retired the experiment and removed its archive.');
   assert.deepEqual(s.warnings, [], 'the real settings file has nothing to warn about');
   for (const v of s.videos) { assert.ok(!/#\w+\s*$/.test(v.title), v.title); assert.ok(!/\*\S[^*\n]*\S\*/.test(v.title + ' ' + v.summary), v.title); }
   const t = site({ corrections: { [`video:${archive[2].videoId}`]: { title: 'A corrected title' } } });
@@ -178,8 +178,11 @@ test('each editable field has one source', () => {
 
 test('the retired Digest still has its project write-up and cannot publish through GitHub Actions', () => {
   const card = buildingCards.find((p) => p.link === '/building/autonomous-ai-blog/')!;
-  assert.ok(card);
-  assert.match(read('src/pages/building/autonomous-ai-blog.astro'), /Publishing Retired/);
+  assert.equal(card.status, 'RETIRED');
+  const projects = site().projects;
+  assert.ok(projects.some((p) => p.record === card), 'retired project remains in the Historical/Projects total');
+  assert.ok(!projects.filter((p) => p.record.status === 'LIVE').some((p) => p.route === card.link));
+  assert.match(read('src/pages/building/autonomous-ai-blog.astro'), /<p class="update-note">This experiment concluded on December 18, 2026/);
   assert.ok(!existsSync(new URL('../../.github/workflows/pipeline.yml', import.meta.url)));
 });
 

@@ -5,7 +5,9 @@ How kenashe.ai is built and operated. Companion to [PROJECT.md](PROJECT.md) (set
 
 ---
 
-## System map
+> The Digest and its production workflow were permanently retired on December 18, 2026. The publishing topology and pipeline sections below are historical. Do not restore scheduling or dispatch. Current hosting serves the static creator site and returns 410 for retired routes. See the [retirement record](docs/migrations/digest-retirement/README.md).
+
+## System map (historical publishing topology)
 
 ```
                     ~36 RSS/API feeds  (DATA_SOURCES.md)
@@ -325,14 +327,8 @@ something, which triggers the normal Vercel build. Gate: repo variable `VIDEO_SY
 Public videos listed in `src/data/video-exclusions.json` stay off the site. Problems open one `video-sync` issue. Runbook:
 [docs/video-sync.md](docs/video-sync.md).
 
-### Pipeline
-GitHub Actions, `.github/workflows/pipeline.yml`. `pipeline/ci/pipeline.yml` is a template
-copy: a fine-grained PAT without `workflows` scope **cannot push to `.github/workflows`**,
-so agents edit the template and a human copies it across. If the two differ,
-`.github/workflows` is what actually runs.
-
-> ⚠️ **Pending copy:** the template adds a `Test` step (`npm test`) after `Typecheck`. Copy
-> `pipeline/ci/pipeline.yml` over `.github/workflows/pipeline.yml` to activate it in CI.
+### Historical pipeline
+The workflow formerly lived at `.github/workflows/pipeline.yml` and was removed at retirement. `pipeline/ci/pipeline.yml` is preserved as historical source, not for activation. The former trigger and runbook details below describe the experiment only.
 
 - Gate: repo **variable** `PIPELINE_ENABLED` must equal `true`.
 - `schedule` → **live**; `workflow_dispatch` → dropdown, default **shadow**.

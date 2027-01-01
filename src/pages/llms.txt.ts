@@ -18,6 +18,9 @@ export function GET() {
     `- [Newsroom](${base}/newsroom/): Announcements and press.`,
     `- [Writing RSS](${base}/writing/rss.xml): Feed of first-party essays.`,
     '',
+    '## Historical experiment',
+    `- [Autonomous AI Blog](${base}/building/autonomous-ai-blog/): Project documentation for an experiment that ended December 18, 2026. The generated articles and public archive were removed; the write-up and original essays remain.`,
+    '',
   ];
   return new Response(lines.join('\n'), {
     headers: {

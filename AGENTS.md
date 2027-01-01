@@ -9,6 +9,8 @@ code and that have already caused production incidents.
 
 ---
 
+**Digest retirement:** The automated publisher and archive ended December 18, 2026. Do not run or restore the workflow or republish the articles. Preserve the backup, pipeline source, project notes, and original essays. See the [retirement record](docs/migrations/digest-retirement/README.md).
+
 ## Non-negotiables
 
 1. **Commit as `Ken Ashe <kenashe@gmail.com>`.** Author *and* committer. Vercel Hobby
@@ -45,7 +47,6 @@ plainly, and treat the next deploy as the real verification.
 | Goal | Where | Notes |
 |---|---|---|
 | Add/remove a feed | `pipeline/config/sources.yaml` | see [DATA_SOURCES.md](DATA_SOURCES.md#adding-a-source); update the source-name sets in `run.ts` if it belongs to a reserved-slot beachhead |
-| Change posts/day | env `DAILY_FLAGSHIPS`, `DAILY_NOTES_MAX` | no code change |
 | Change gate strictness | `config.ts` → `GATE` | prefer editing critical fails in `GATE_SYSTEM` over the numbers → [D2](DECISIONS.md#d2) |
 | Change voice/format | `pipeline/src/prompts.ts` | mirror the rules in [PRODUCT.md](PRODUCT.md) |
 | Change pillar cadence/tuning | `pipeline/config/deepdive.json` | `force` is shadow-only by design |
@@ -71,25 +72,11 @@ plainly, and treat the next deploy as the real verification.
 - **Keep these docs current.** They are the durable memory. If you change behaviour, update
   the relevant file in the same commit — a future agent will have this repo and nothing else.
 
-## The human/machine content split (2026-08 repositioning)
+## Original writing and the retired Digest
 
-- `/blog/` is the **Digest**: everything in the `blog` content collection is machine-published.
-  Its label is "Digest", the index and every post carry an "automated" banner and the
-  byline `KenAshe Digest (automated)`. Do not rename it back to "Blog" or soften the labels.
-  Since the 2026-11 redesign the Digest, its topic hubs and the Newsroom are linked from the
-  **footer of every page**, not the primary navigation (Projects, Videos, Writing, About). Keep
-  those footer links: they are the Digest's sitewide internal links. The footer line under
-  "Digest" is derived from the pipeline's real state (`src/utils/digest-status.ts`).
-- Human-written pages live at `/writing/` as **static pages**, deliberately outside the
-  content collection. There is NO `origin` frontmatter field, on purpose: adding one would
-  change `src/content.config.ts`, which is frozen ([D15](DECISIONS.md#d15)). Collection
-  membership IS the origin signal.
-- Post JSON-LD: `author` is the Organization "KenAshe Digest (automated)"; `publisher` stays
-  the canonical Person. Keep it that way.
-- Two feeds, kept apart: `/rss.xml` is the Digest (machine-published, labelled automated);
-  `/writing/rss.xml` lists only the `/writing/` essays from `src/data/writing.ts`, with each
-  item's authorship label as a category. Submit the writing feed, never the Digest feed, to
-  blog directories that only accept personally written blogs (added 2026-10-27).
+- `/blog`, `/blog/*`, `/rss.xml`, and `/llms-full.txt` are retired and return 410. Keep them crawlable so search engines can see that response. Do not link to them from current pages or list them in public sitemaps.
+- `/writing/` contains original essays as static pages. Keep each piece’s authorship and AI-assistance label. `/writing/rss.xml` is the active feed and reads those records from `src/data/writing.ts`.
+- Keep `src/content.config.ts` unchanged ([D15](DECISIONS.md#d15)); no Digest content collection is published.
 - `BaseHead.astro` carries `rel="me"` links to profiles that link back to kenashe.ai
   (Mastodon verification, IndieWeb sign-in). Only add a profile there if it links back.
 
@@ -159,7 +146,11 @@ a publishing defect to fix, not a state to leave. Rules are unit-tested:
   and never label one as a press asset. They are unlinked on purpose.
 - Do not generate, edit, or upscale Ken's likeness with AI.
 
-## Digest tags: reuse, don't mint
+## Historical pipeline reference (not active)
+
+The design notes in this section apply only to the retired experiment.
+
+### Digest tags
 
 Tags come only from `CANONICAL_TAGS` in `pipeline/src/tags.ts`; synonyms collapse via
 `TAG_SYNONYMS`; anything else is dropped at publish time. Add to the vocabulary (in a reviewed
@@ -167,7 +158,7 @@ commit) only when several posts would share the tag. Never rewrite historical ta
 the taxonomy; that is a Search-Console-evidence decision. Details: ARCHITECTURE.md
 "Topics vs tags".
 
-## Lucky Domains links
+### Lucky Domains links in historical Digest posts
 
 Digest posts may link to Lucky Domains only on domains / website-build / SEO stories, only to
 the five deep links in `pipeline/src/partner-links.ts`, at most once, phrased as a disclosed
@@ -175,7 +166,7 @@ fact about the publisher. `governLuckyDomainsLinks()` enforces this; do not bypa
 not add homepage/contact/about links from kenashe.ai copy. Details: ARCHITECTURE.md
 "Lucky Domains links".
 
-## Things that look like bugs but aren't
+### Historical pipeline quirks
 
 - `MODELS.image` (`gemini-3-pro-image`) and `config.IMAGES` are **unused**; images.ts calls
   OpenAI `gpt-image-2.6-sunburst` with a `gpt-image-2` fallback (`IMAGE_MODELS`, D18/D20) and counts placeholders. Dead config, documented in ARCHITECTURE.
@@ -183,9 +174,7 @@ not add homepage/contact/about links from kenashe.ai copy. Details: ARCHITECTURE
   `.png` files from June to September are the old format and will be re-encoded in batches
   ([D16](DECISIONS.md#d16)). Never switch the request back to PNG: `assertImageBudget` fails
   the run if a day's new images exceed 15 MB or any single file exceeds 1.5 MB.
-- `pipeline/ci/pipeline.yml` is a template copy of the live workflow. Agents usually lack
-  `workflows` PAT scope, so edit the template and ask a human to copy it to
-  `.github/workflows/pipeline.yml`. If they differ, `.github/workflows` is what runs.
+- `pipeline/ci/pipeline.yml` is a historical template, not an active workflow. Do not copy it into `.github/workflows/`.
 - A feed logging `0 items` is normal for `aiFilter` feeds on a quiet day.
 - `[deepdive] skipped: ...` on a Tuesday is a designed outcome, not a failure.
 - The `items` table has columns `markSeen` never populates.

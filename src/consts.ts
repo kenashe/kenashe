@@ -8,7 +8,7 @@ export const AUTHOR = 'Ken Ashe';
 export const DEFAULT_OG_IMAGE = '/og-default.png';
 
 // Primary navigation. The address /building/ is unchanged; only its label reads "Projects".
-// Newsroom, the Digest archive and Topics are reached from the footer (src/components/Footer.astro).
+// Newsroom and Topics are reached from the footer (src/components/Footer.astro).
 export const NAV: { label: string; href: string }[] = [
   { label: 'Projects', href: '/building/' },
   { label: 'Videos', href: '/videos/' },

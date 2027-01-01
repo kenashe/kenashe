@@ -6,7 +6,7 @@
 
 Migrated 2,083 legacy PNGs to WebP, preserved published image URLs, added responsive inline delivery, and changed future AI-generated artwork to 1200×800 WebP.
 
-KenAshe.ai publishes a lot of images.
+The retired automated Digest published a lot of images.
 
 That eventually became a problem.
 

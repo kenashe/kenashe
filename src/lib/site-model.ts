@@ -11,7 +11,7 @@
 export interface ProjectRecord {
   title: string;
   // Status and stack are what the project cards ("receipts") show; see src/data/builds.ts.
-  status: 'LIVE' | 'SHIPPED';
+  status: 'LIVE' | 'SHIPPED' | 'RETIRED';
   stack: string[];
   dek: string;
   summary?: string;
