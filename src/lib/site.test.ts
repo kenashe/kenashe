@@ -130,8 +130,11 @@ test('nothing is shown twice on the homepage, and a project is not repeated as i
   const shown = [s.featured!, ...s.homeProjects, ...s.homeVideos, ...s.homeWriting];
   assert.equal(new Set(shown.map((i) => i.id)).size, shown.length);
   const pictures = shown.map((i) => i.imageKey).filter(Boolean); assert.equal(new Set(pictures).size, pictures.length, 'no picture twice');
-  // The featured video is about the autonomous blog, so that project is not also one of the three project cards.
-  assert.equal(s.featured!.related[0]?.id, 'building:autonomous-ai-blog'); assert.ok(!s.homeProjects.some((p) => p.id === 'building:autonomous-ai-blog'));
+  // When the featured video is about the autonomous blog, that project is not also one of the
+  // three project cards. (The featured video is the newest upload and changes; the guard only
+  // applies while a blog video is the featured item.)
+  const blogFeatured = s.featured!.related.some((r) => r.id === 'building:autonomous-ai-blog');
+  assert.ok(!blogFeatured || !s.homeProjects.some((p) => p.id === 'building:autonomous-ai-blog'));
   assert.ok(s.homeVideos.every((v) => v.kind === 'video'), 'the homepage video row is full-length videos');
 });
 
