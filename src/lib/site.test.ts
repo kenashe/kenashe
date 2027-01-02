@@ -8,8 +8,9 @@ import { model, plain, slugOf, type Settings, type VideoRecord, videoIdOf } from
 import { buildingCards } from '../data/building-cards.ts';
 import { projects as allProjects } from '../data/builds.ts';
 import { essays, externalArticles, bylines, DEFAULT_AUTHORSHIP, type Essay as EssayRecord, type ExternalArticle } from '../data/writing.ts';
+import { workingOn } from '../data/working-on.ts';
 import { home } from '../data/home.ts';
-import { NAV, SOCIAL, FOLLOW, SITE_TITLE, SITE_DESCRIPTION } from '../consts.ts';
+import { NAV, SOCIAL, FOLLOW, BRAND_QUESTION, PROFESSIONAL_ROLE, SITE_TITLE, SITE_DESCRIPTION } from '../consts.ts';
 import { personKenAshe, websiteKenAshe } from '../data/schema.ts';
 import { credentialTiers } from '../data/credentials.ts';
 
@@ -20,17 +21,39 @@ const site = (settings: Partial<Settings> = {}, videos = archive, projects = bui
   model({ projects, essays, externalArticles, videos, settings: { ...none, ...settings }, defaultAuthorship: DEFAULT_AUTHORSHIP });
 const flat = (s: string) => s.replace(/\s+/g, ' ');
 
-test('approved wording is used exactly on the homepage, with the aside inside the headline', () => {
+test('the homepage leads with the question, the real headshot, and clear routes to follow the work', () => {
   const page = flat(read('src/pages/index.astro'));
-  assert.ok(page.includes('<p class="hero-mark"><span aria-hidden="true">// </span>AI creator and builder</p> <h1 class="hero-headline">Ken Ashe</h1>'));
-  assert.ok(page.includes('<p class="hero-lead"> <span>Making sense of AI.</span> <span>Making things with it.</span> <span class="hero-aside">Occasionally getting carried away.</span> </p>'));
-  assert.equal(page.split('Occasionally getting carried away.').length - 1, 1, 'the aside appears once');
-  assert.ok(page.includes('I explain AI in plain English and put it to work on real projects, from apps and videos to new business ideas. Follow along to learn something useful and see what I try next.'));
-  assert.ok(page.includes('<a class="cta cta-primary" href="/videos/"> Watch my videos'));
-  assert.ok(page.includes('<a class="cta cta-ghost" href="/building/"> Explore my projects'));
-  assert.ok(page.indexOf('Explore my projects') < page.indexOf('<FollowRow label="Follow" />'), 'the social row sits beneath the two buttons');
-  assert.ok(page.includes('I also run <a href="https://luckydomains.io/" rel="noopener">Lucky Domains</a>, a digital presence studio for the AI era.'));
-  assert.ok(!/filmmak/i.test(page));
+  assert.equal(BRAND_QUESTION, 'How much can one person accomplish with AI?');
+  assert.match(page, /<h1 class="hero-headline">\{BRAND_QUESTION\}<\/h1>/);
+  assert.match(page, /hero-portrait/);
+  assert.match(page, /I have no employees, and I’d like to keep it that way/);
+  assert.match(page, /occasionally get carried away/);
+  assert.match(page, /href="\/videos\/">Watch my videos/);
+  assert.match(page, /href="\/building\/">Explore my projects/);
+  assert.match(page, /Subscribe on YouTube/);
+  assert.match(page, /Follow on X/);
+  const order = ['featured', 'working', 'building', 'videos', 'writing', 'about'].map((id) => page.indexOf(`aria-labelledby="${id}-heading"`));
+  assert.ok(order.every((n, i) => n > (order[i - 1] ?? -1)));
+});
+
+test('working notes have meaningful copy and link only to real project pages', () => {
+  assert.equal(new Set(workingOn.map((note) => note.title)).size, workingOn.length);
+  for (const note of workingOn) {
+    assert.ok(note.title.trim() && note.summary.trim());
+    if (note.related) {
+      const route = note.related.href.slice(0, -1);
+      assert.ok(existsSync(new URL(`../../src/pages${route}.astro`, import.meta.url)), note.related.href);
+    }
+  }
+});
+
+test('a pinned trailer does not repeat in the recent video row', () => {
+  const automatic = site();
+  const id = automatic.long.find((v) => v.id !== automatic.featured?.id)!.id;
+  const pinned = site({ featured: id });
+  assert.equal(pinned.featured?.id, id);
+  assert.ok(pinned.homeVideos.every((v) => v.id !== id));
+  assert.equal(site({ featured: 'video:not-yet-published' }).featured?.id, automatic.featured?.id);
 });
 
 test('navigation is Projects, Videos, Writing, About; Newsroom is in the footer and retired Digest links are absent', () => {
@@ -176,7 +199,7 @@ test('each editable field has one source', () => {
   for (const p of s.projects) if (p.record.video) assert.equal(p.video?.videoId, p.record.video, `${p.title}: its video is in the archive`);
   for (const w of s.writing) if (w.record?.video) assert.equal(w.video?.videoId, w.record.video, w.title);
   assert.ok(!/All written by me/i.test(read('src/pages/writing/index.astro')));
-  assert.ok(read('src/pages/writing/index.astro').includes('Essays, lessons from projects and personal stories.'));
+  assert.ok(read('src/pages/writing/index.astro').includes('Notes from building with AI, running a one-person business'));
 });
 
 test('the retired Digest still has its project write-up and cannot publish through GitHub Actions', () => {
@@ -195,7 +218,8 @@ test('About: the chronology is corrected and the canonical bio and credentials a
   assert.ok(about.includes('In February 2026 I went full-time on <a href="https://luckydomains.io/" rel="noopener">Lucky Domains</a>'));
   assert.ok(!/ultimately served|finished as Director/.test(about), 'Prudential is no longer presented as the last corporate role');
   assert.ok(about.indexOf('Prudential Financial') < about.indexOf('then at Noom') && about.indexOf('then at Noom') < about.indexOf('In February 2026'));
-  assert.ok(about.includes('<h2 id="bio-h">Short bio</h2> <p class="canonical-bio">Ken Ashe is a builder, entrepreneur, CPA and PMP who documents what he builds, tests, and learns at KenAshe.ai. Much of his current work explores AI, automation, crypto, and emerging technology. He combines existing models, APIs, coding tools, and automation platforms to build agents, websites, and workflows. He is also the <a href="https://luckydomains.io/founder/ken-ashe/" target="_blank" rel="noopener">founder of Lucky Domains</a>, a digital presence studio for the AI era, and is based in New Jersey.</p>'), 'the canonical third-person bio is kept word for word, under Short bio');
+  assert.match(about, /<h2 id="bio-h">Short bio<\/h2> <p class="canonical-bio">Ken Ashe is an AI application builder, entrepreneur, CPA and PMP/);
+  assert.match(about, /I don’t know what caused the decline/);
   assert.deepEqual(credentialTiers.flatMap((t) => t.items.map((c) => c.name.match(/\(([^)]+)\)/)![1])), ['CPA', 'CGMA', 'PMP', 'PMI-ACP']);
   assert.ok(!/opinions I.m willing to defend/i.test(about)); assert.ok(about.includes('id="speaking-judging"'), 'the existing anchor still works');
 });
@@ -217,8 +241,8 @@ test('identity remains stable while the WebSite name reflects the approved prefe
   assert.equal(sha({ '@type': websiteRest['@type'], '@id': websiteRest['@id'], name: 'KenAshe.ai', url: websiteRest.url, sameAs: websiteRest.sameAs, description: websiteRest.description, creator: websiteRest.creator, publisher: websiteRest.publisher, mainEntity: websiteRest.mainEntity, inLanguage: websiteRest.inLanguage }), '628cfa49732f99b3bfbd8d623318457454a73df3a763ad4ef42557bd3febddfb', 'all other website properties remain unchanged');
   assert.equal(websiteKenAshe['@id'], 'https://kenashe.ai/#website');
   assert.deepEqual(websiteKenAshe.mainEntity, { '@id': 'https://kenashe.ai/#ken-ashe' });
-  assert.equal(SITE_TITLE, 'Ken Ashe | AI Application Builder');
-  assert.equal(SITE_DESCRIPTION, 'AI application builder shipping agents, automations, and AI-assisted websites in public.');
+  assert.equal(SITE_TITLE, `Ken Ashe | ${PROFESSIONAL_ROLE}`);
+  assert.ok(SITE_DESCRIPTION.startsWith(BRAND_QUESTION));
   const homepage = read('src/pages/index.astro');
   assert.ok(homepage.includes("'@type': 'ProfilePage'") && homepage.includes('personKenAshe,'), 'the homepage still publishes the same structured data');
 });
@@ -443,7 +467,7 @@ test('project pages: a compact related-video link, except where the video is the
   const rv = read('src/components/site/RelatedVideo.astro'); assert.ok(!/Player|iframe|<img|Pic\b/.test(rv.split('---')[2]), 'a text link only');
 });
 
-test('restored design: original palette, type, header, receipts and marks with a homepage headshot', () => {
+test('editorial design retains the original palette, type, project cards and homepage headshot', () => {
   const css = read('src/styles/global.css');
   for (const t of ['--bg: #16130e;', '--surface: #201b13;', '--border: #322a1e;', '--fg: #f3eee3;', '--muted: #a89f8c;', '--accent: #ffb300;', '--accent-2: #c8ff4d;'])
     assert.ok(css.includes(t), `original token ${t}`);
@@ -451,12 +475,12 @@ test('restored design: original palette, type, header, receipts and marks with a
   assert.ok(!/--mint|--ink|k-hero|k-on-ink/.test(css), 'no redesign palette or hero rules remain');
   assert.ok(read('src/components/BuildCard.astro').includes('{p.summary || p.dek}'), 'receipts describe a project in plain English');
   const header = read('src/components/Header.astro');
-  assert.ok(header.includes("<span class=\"name\">ken ashe</span>") && header.includes('NAV.map'), 'the { ken ashe } wordmark, with the navigation from consts.ts');
+  assert.ok(header.includes("<span class=\"name\">Ken Ashe</span>") && header.includes('NAV.map'), 'the Ken Ashe wordmark, with the navigation from consts.ts');
   const home = read('src/pages/index.astro');
   const intro = home.slice(home.indexOf('<header class="hero">'), home.indexOf('</header>'));
   assert.ok(intro.includes('<img') && intro.includes('class="hero-portrait"'), 'the introduction includes the headshot');
   assert.ok(!home.includes('class="bring-portrait"'), 'no duplicate portrait lower down');
   for (const f of ['src/pages/building.astro', 'src/pages/writing/index.astro', 'src/pages/videos.astro', 'src/pages/about.astro'])
-    assert.match(read(f), /<p class="page-mark" aria-hidden="true">\/\/ [a-z]+<\/p>/, f);
+    assert.doesNotMatch(read(f), /<p class="page-mark" aria-hidden="true">\/\/ [a-z]+<\/p>/, f);
   for (const t of ['From the digest', 'getCollection', 'What I bring', 'Founders and operators']) assert.ok(!home.includes(t), `not restored: ${t}`);
 });

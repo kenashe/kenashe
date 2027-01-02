@@ -1,6 +1,9 @@
 export const SITE_URL = 'https://kenashe.ai';
-export const SITE_TITLE = 'Ken Ashe | AI Application Builder';
-export const SITE_DESCRIPTION = 'AI application builder shipping agents, automations, and AI-assisted websites in public.';
+export const BRAND_QUESTION = 'How much can one person accomplish with AI?';
+export const PROFESSIONAL_ROLE = 'AI Application Builder & Entrepreneur';
+export const SITE_TITLE = `Ken Ashe | ${PROFESSIONAL_ROLE}`;
+export const SITE_DESCRIPTION = `${BRAND_QUESTION} Ken Ashe shares what he builds, what fails, what it costs and what he learns running a one-person business.`;
+export const BRAND_SOCIAL_IMAGE = '/images/ken-ashe-one-person-ai.jpg';
 export const AUTHOR = 'Ken Ashe';
 
 // 1200x630 social card. JPEG/PNG render across all OG + Twitter consumers;
